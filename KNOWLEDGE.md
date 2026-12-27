@@ -1,0 +1,427 @@
+# muzykant: baza wiedzy
+
+Stan na 2026-12-27. Ten plik mówi „dlaczego”. Krótkie reguły pracy dla agentów są w `AGENTS.md`.
+
+Oznaczenia: **[sym]** to wynik symulacji lub próbnej kompilacji zrobionej przy pisaniu tego dokumentu, **[prop]** to propozycja startowa do skorygowania na prawdziwym instrumencie. Reszta ma źródło w rozdziale 14.
+
+## 1. Decyzje w skrócie
+
+| Temat | Wybór | Dlaczego |
+|---|---|---|
+| Forma | Natywna apka na Windows, jeden plik `.exe` | Bezpośredni dostęp do mikrofonu, później do interfejsów wielokanałowych i czujników. Bez HTTPS, JS i obróbki dźwięku przez przeglądarkę |
+| GUI | `egui`/`eframe` na `wgpu` | Całość w Ruście, tryb natychmiastowy pasuje do przyrządów pomiarowych, a agent może sam klikać w apkę przez `egui_mcp` |
+| Audio | `cpal`; w razie kłopotów z ulepszaczami Windows: crate `wasapi` z opcją RAW | `cpal` 0.18.2 nie ustawia trybu RAW, `wasapi` 0.28 potrafi |
+| Rdzeń | Osobny crate `muzykant-core` bez I/O | Testuje się bez mikrofonu; używają go GUI, CLI i ewentualna wersja web |
+| Dane | SQLite + surowe nagrania WAV | Stare runy da się przeliczyć nowszym algorytmem |
+| Docker/WSL | Budowanie, testy, CI i Grafana; nie samo GUI | Kontener nie ma mikrofonu ani GPU Surface bez obejść. WSLg przekazuje dźwięk przez RDP, co nadaje się do próby, nie do pomiaru |
+| Plan B | Ten sam kod jako WASM w przeglądarce (rozdział 10) | Gdy ważniejszy okaże się dostęp z telefonu |
+
+## 2. Co budujemy
+
+Praca idzie w **runach**. Każdy run to komplet pomiarów z datą, urządzeniem i wersją algorytmu.
+
+1. **Diagnoza (run 0).** Apka prowadzi przez 88 klawiszy. Wynik: odchyłka i procent rozstrojenia, rozjazd chóru, inharmoniczność, lista podejrzanych strun.
+2. **Plan.** Krzywa docelowa dla tego konkretnego instrumentu, kolejność pracy, decyzja o przejściu zgrubnym.
+3. **Strojenie.** Karta akcji, igła, zoom na chór strun, mapa klawiszy.
+4. **Weryfikacja.** Nowy run i porównanie z poprzednimi.
+
+Wymagania mierzalne **[prop]**:
+
+- wodospad: cel 60 fps, minimum 30 fps, czyli p95 czasu klatki < 33 ms na Surface
+- rdzeń na danych syntetycznych: p95 błędu < 0,3 centa od A0 do C8
+- prawdziwe pianino: trzy uderzenia tego samego klawisza w ±0,5 centa (C2–C7)
+- opóźnienie igły: < 150 ms od C4 w górę, < 400 ms w basie
+- pełna diagnoza < 15 minut, autozapis po każdym klawiszu, wznowienie po przerwie
+
+## 3. Teoria, której nie wolno pomylić
+
+### 3.1 Centy i procenty
+
+`cents = 1200 · log2(f_zmierzona / f_docelowa)`. Półton ma 100 centów, więc **1 cent = 1% półtonu**. Procent rozstrojenia nie wymaga wymyślania skali.
+
+- `offset`: odchyłka klawisza od krzywej docelowej, ze znakiem (mediana strun)
+- `spread`: rozjazd strun w chórze (najwyższa minus najniższa)
+- **rozstrojenie klawisza [%] = max(|offset|, spread), obcięte do 100**; UI pokazuje, która składowa przeważyła
+- **wynik instrumentu = % klawiszy w tolerancji**. To zwykłe SLI, więc cel zapisujemy jako SLO, np. „95% klawiszy ma |offset| ≤ 2 i spread ≤ 1”
+
+| Rozstrojenie | Stan | Co robi apka **[prop]** |
+|---|---|---|
+| 0–2% | w tolerancji | nic |
+| 2–5% | lekkie | korekta |
+| 5–20% | wyraźne | normalne strojenie |
+| > 20% | duże | najpierw przejście zgrubne (3.6) |
+
+### 3.2 Inharmoniczność
+
+Struna jest sztywna, więc jej składowe (partiale) leżą wyżej niż wielokrotności podstawy:
+
+`f_n = n · F0 · sqrt(1 + B·n²)`, gdzie `B = π³·E·d⁴ / (64·T·L²)`
+
+W całej skali B mieści się mniej więcej w 1e-5…1e-2. Dla typowego przebiegu B (parametry z pracy Rigauda i in.) partiale uciekają o tyle centów **[sym]**:
+
+| Nuta | B | partial 2 | partial 4 | partial 8 |
+|---|---|---|---|---|
+| A1 | 7e-5 | +0,2 | +1 | +4 |
+| A3 | 2,4e-4 | +0,6 | +3 | +13 |
+| A4 | 7e-4 | +1,8 | +9 | +38 |
+| A5 | 2,2e-3 | +5,6 | +28 | +110 |
+| C8 | 2,6e-2 | +64 | – | – |
+
+Wnioski dla kodu:
+
+- grzebień `n·f0`, autokorelacja i YIN zawyżają wynik na sztywnych strunach; trzeba dopasowywać parę (F0, B)
+- działa to też w drugą stronę: z partiali 3–12 odtwarzamy podstawę basu, której mikrofon laptopa nie słyszy
+
+### 3.3 Krzywa docelowa
+
+Czyste `440 · 2^(n/12)` to zły cel. Stroiciel ustawia oktawy tak, żeby nie dudniły partiale, a te są podniesione, więc bas ląduje niżej, a wiolin wyżej (krzywa Railsbacka).
+
+Algorytm v1, za Rigaud, David, Daudet (2013):
+
+1. Zmierz B każdego klawisza w runie 0. Wygładź `log B` osobno dla strun owijanych i gładkich, bo na przejściu jest skok.
+2. Typ oktawy: `rho(m) = 1.75 · (1 − erf((m − 60)/25)) + 1`, m = numer MIDI. Daje ok. 4,4 na dole, 2,75 przy C4, 2,1 przy A4 i 1 na górze.
+3. Partial 2ρ niższej nuty ma się pokryć z partialem ρ wyższej: `F0(m+12)/F0(m) = 2·sqrt((1 + 4ρ²·B(m)) / (1 + ρ²·B(m+12)))`.
+4. Start w A4, dalej w górę i w dół; nadmiar oktawy rozłożony równo na 12 półtonów.
+5. Krzywą podajemy dla pierwszego partiala, `f_1 = F0·sqrt(1 + B)`. Cel dla partiala k: `f_k = f_1 · k · sqrt((1 + B·k²) / (1 + B))`.
+
+Dla modelowych instrumentów wychodzi A0 od −13 do −36 centów i C8 ok. +26 względem równej temperacji **[sym]**. Tyle błędu na skrajach zrobiłby zwykły stroik chromatyczny.
+
+### 3.4 Chór strun, czyli „która struna”
+
+- Domyślny podział: A0–A♯1 po 1 strunie, B1–G♯3 po 2, A3–C8 po 3 (razem 214). Każdy model ma inne granice, więc **mapa strun jest edytowalną częścią profilu instrumentu**.
+- **Jeden mikrofon i trzy otwarte struny nie powiedzą, która struna jest zła.** Pokażą tylko, że są np. trzy wysokości. Są trzy wyjścia:
+  1. Kliny: brzmi jedna struna naraz. Pewne, od tego zaczynamy.
+  2. „Rusz kołkiem”: szczyt widma, który się przesunął, należy do ruszanej struny. Dobre do zgrubnej pracy bez klinów (technikę opisuje instrukcja TuneLab).
+  3. Przetwornik przy każdej strunie (rozdział 11).
+- Dwie struny widać osobno dopiero przy różnicy ok. `2/T` Hz (okno Hanna długości T). Wyższy partial działa jak lupa. Dla A4, partiala 4 i okna 2 s rozjazd ±2 centy daje trzy osobne szczyty, przy ±1 centa już nie zawsze **[sym]**.
+- Struny są sprzężone przez mostek. Po odsłonięciu wszystkich wysokość chóru może się lekko przesunąć, dlatego na końcu zawsze jest pomiar całego chóru.
+
+### 3.5 Dudnienia do kontroli słuchem
+
+Równa temperacja, A4 = 440 Hz, bez inharmoniczności:
+
+| Interwał | Pokrywające się partiale | Dudnienie |
+|---|---|---|
+| F3–A3 tercja wielka | 5:4 | 6,9 Hz |
+| A3–D4 kwarta | 4:3 | 1,0 Hz |
+| A3–E4 kwinta | 3:2 | 0,7 Hz (za wąska) |
+| F3–D4 seksta wielka | 5:3 | 7,9 Hz |
+
+Apka powinna liczyć te wartości ze zmierzonych partiali, nie z tabeli.
+
+### 3.6 Przejście zgrubne (pitch raise)
+
+Gdy podnosisz cały instrument, wcześniej nastrojone struny opadają, bo rama i skrzynia uginają się pod większym naciągiem. Dlatego podciąga się z zapasem. Jeden z praktyków podaje dla starszych instrumentów 10% podniesienia w basie, 30% w środku i 36% w wiolinie, czyli przy −30 centach zapas ok. 3, 9 i 11 centów. Autor innej aplikacji zmierzył na jednym pianinie ok. 50% w wiolinie, więc to zależy od egzemplarza.
+
+Dla nas: zacznij od tych trzech wartości, a po każdym runie policz rzeczywiste opadanie w każdej sekcji i użyj go w następnym. Limit zapasu musi być ustawieniem z ostrożną wartością domyślną.
+
+### 3.7 Kołek i naciąg
+
+- Naciąg rośnie dwa razy szybciej niż wysokość: +10 centów to +1,2% naciągu, półton to +12% **[sym]**.
+- W modelu idealnej struny 1 cent przy A4 to ok. 0,05° obrotu kołka, czyli ok. 0,25 mm na końcu klucza 30 cm; w wiolinie dwa razy mniej **[sym]**. Tarcie i skręcanie kołka zmieniają to w praktyce, ale skala jest jasna: igła potrzebuje zakresu ±5 centów i spokojnego wygładzania.
+- W prawo (zgodnie z zegarem) = wyżej.
+
+### 3.8 Bezpieczeństwo (twarde wymagania produktu)
+
+- **Strażnik złego kołka.** Użytkownik kręci, a wysokość wskazanej struny się nie zmienia: natychmiastowe STOP. Kręcenie nie tym kołkiem to prosta droga do zerwania struny.
+- Ostrzeżenie, gdy struna jest wyraźnie ponad celem, i blokada akcji ponad ustawiony limit.
+- Instrument niżej o ok. pół tonu lub z rdzą na strunach: apka zaleca najpierw ocenę stroiciela.
+- Okulary ochronne na liście startowej strojenia.
+
+### 3.9 Notacja: H to nie B
+
+W polskiej notacji **H = angielskie B, a B = A♯**. Pomyłka oznacza strojenie złej struny. W kodzie używamy wyłącznie numeru klawisza 1–88 (A4 = 49, MIDI 69). Nazwy powstają dopiero w UI: domyślnie po polsku (a¹, c², H₁), opcjonalnie A4/C5/B1. Ten dokument używa zapisu angielskiego.
+
+## 4. Pomiar
+
+### 4.1 Potok
+
+1. 48 kHz, mono, `f32`, bufor kołowy.
+2. Filtr górnoprzepustowy ok. 20 Hz, wykrywanie przesterowania i ciszy.
+3. Automat stanów uderzenia: cisza → atak (pierwsze ok. 100 ms pomijamy) → pomiar → podtrzymanie wyniku → wybrzmienie.
+4. Klawisz jest znany (tryb prowadzony), szukamy w ±200 centów.
+5. Zgrubnie: siatka (odchyłka × B) na krótkim oknie 0,3 s. Dokładnie: interpolacja szczytów na długim oknie.
+6. Odporne dopasowanie prostej: `(f_n/n)² = F0² + F0²·B·n²`, odrzucanie odstających.
+7. Zoom na wybrany partial (heterodyna + decymacja): liczba strun i `spread`.
+8. Zdarzenie `Measurement` z pewnością odczytu.
+
+### 4.2 Parametry startowe [sym]
+
+Jedna struna, mikrofon ucinający pasmo poniżej 200 Hz, szum pokoju i przydźwięk 50 Hz, SNR 20 dB, 18 klawiszy po 24 próby:
+
+| Klawisze | Partiale | Okno | 95% błędów poniżej |
+|---|---|---|---|
+| A0–B1 | 3–14 | 1,0 s | 0,22 centa |
+| C2–B2 | 2–10 | 0,6 s | 0,10 |
+| C3–B4 | 1–8, od C4 1–6 | 0,6 s | 0,08 |
+| C5–B5 | 1–4 | 0,3 s | 0,05 |
+| C6–C8 | 1 | 0,3 s | 0,04 |
+
+Wniosek: jeśli wbudowany mikrofon da ok. 20 dB odstępu od szumu, nie on będzie wąskim gardłem, tylko chór strun, akustyka pokoju i ręka na kluczu. Prawdziwy instrument wypadnie gorzej niż symulacja, dlatego etap 0 sprawdza to na nagraniach.
+
+Dwie pułapki, które wyszły w symulacji: zgrubne szukanie na długim oknie gubi szczyty w wiolinie (szczyt węższy niż krok siatki), a powyżej C6 drugi partial tylko przeszkadza.
+
+### 4.3 Lekcje z prawdziwego pianina
+
+Otwarty stroik `pianito` (Rust, terminal, MIT) opisał test na starym pianinie z mikrofonem laptopa. Każdy punkt to przypadek testowy dla nas:
+
+- struny jednego klawisza rozjechane o medianę 19 centów: jedna „wysokość” wtedy nie istnieje
+- klawisz oktawę niżej czytany jako nastrojony
+- pianino niższe o półton wypadło poza okno szukania ±100 centów
+- zapis po wybrzmieniu wpisywał 0,0 centa, czyli fałszywy sukces
+- partiale poprzedniego, jeszcze brzmiącego klawisza psuły dopasowanie
+- skraj basu ginął w przydźwięku pokoju, a góra powyżej F♯7 nie dawała odczytu
+- przejście 88 klawiszy męczy, więc bez autozapisu praca przepada
+
+### 4.4 Zegar i mikrofon
+
+Dokładność częstotliwości zależy od zegara przetwornika i odstępu od szumu, nie od „płaskości” mikrofonu. Błąd zegara 100 ppm to tylko 0,17 centa. Lepszy mikrofon daje mniej szumu i więcej partiali w basie.
+
+## 5. Wizualizacja
+
+- **Wodospad pada na klawiaturę.** Oś X to 88 równych kolumn (skala log), po 12 podkolumn. Podstawa dźwięku trafia dokładnie w swój klawisz, partiale w klawisze o oktawę, duodecymę i dalej.
+- Nad wodospadem żywe widmo (histogram) jak w odbiornikach SDR.
+- Drugi wodospad: zoom ±50 centów wokół mierzonego partiala. Każda struna to osobna pionowa linia, więc widać, jak jedzie do celu.
+- Parametry: FFT 16384, krok 800 próbek (60 fps) lub 1600 (30 fps). Tekstura kołowa, jeden nowy wiersz na klatkę przez `TextureHandle::set_partial`; bez własnych shaderów na start.
+- Kolory: paleta typu magma lub inferno, równomierna percepcyjnie; „SDR classic” jako opcja.
+- **Igła**: zakres ±50, automatyczne przejście na ±5 blisko celu, tłumienie krytyczne, Hz z 2 miejscami i centy z 1. Przezroczystość pokazuje pewność odczytu. Obok stroboskop z fazy heterodyny: najczulszy wskaźnik ostatniego centa.
+- **Mapa klawiszy**: kolor = odchyłka, ramka = bieżący klawisz, przełącznik run / różnica między runami.
+
+Sprawdzone **[sym]**: prototyp egui z widmem, wodospadem, mapą, igłą i kartą akcji trzyma ok. 40 fps na dwóch rdzeniach serwera **bez karty graficznej**, więc minimum 30 fps na Surface z GPU jest realne. Zrzut z tego prototypu, na danych syntetycznych: `docs/ui-szkic.png`.
+
+### Ciemny motyw
+
+| Rola | Kolor | Kontrast na tle |
+|---|---|---|
+| tło / panel / linie | `#090B11` / `#11151F` / `#242B3B` | – |
+| tekst | `#E8ECF5` | 16,6:1 |
+| tekst drugorzędny | `#8B95AA` | 6,5:1 |
+| za nisko | `#4DA3FF` | 7,5:1 |
+| za wysoko | `#FF8A4C` | 8,4:1 |
+| w tolerancji | `#2DD4A7` | 10,4:1 |
+
+Para niebieski–pomarańczowy jest czytelna przy daltonizmie. Kolor nigdy nie jest jedynym nośnikiem: zawsze jest znak i czasownik. Karta akcji ma być czytelna z 1,5 m, bo ręce są na kluczu.
+
+## 6. Akcje strojenia
+
+Jedna struktura w rdzeniu, z niej powstaje tekst, dźwięk i zapis w bazie:
+
+```json
+{
+  "key": 49, "string": 2, "of": 3,
+  "op": "tighten", "delta_cents": 6.4,
+  "mutes": [1, 3],
+  "target": { "partial": 2, "hz": 880.94 },
+  "tolerance_cents": 1.0,
+  "next": { "key": 49, "string": 1, "op": "match_unison" }
+}
+```
+
+Na ekranie: „a¹, struna środkowa. **Naciągnij** o 6,4 centa. Kliny: lewa i prawa. Potem: struna lewa do unisonu”.
+
+Kolejność: oktawa temperacyjna F3–F4, potem w górę do C8, potem w dół do A0. W chórze: środkowa do celu, lewa do środkowej, prawa do środkowej, pomiar całości.
+
+## 7. Pomysły ponad wymagania
+
+**Warto od razu**
+
+- Tryb bez rąk: samo przejście dalej po utrzymaniu tolerancji, sygnał dźwiękowy, pedał do przewracania nut jako „dalej”.
+- Źródło wejścia do wyboru: mikrofon, plik WAV, syntezator. Bez tego agent i CI nie sprawdzą niczego.
+- Ponowna analiza starych runów po zmianie algorytmu.
+
+**Gdy działa strojenie**
+
+- Wykrywanie kołków, które nie trzymają: ta sama struna opada między runami.
+- Zapas przy przejściu zgrubnym uczony z własnych runów (3.6).
+- Wykrywanie fałszywych dudnień: pojedyncza, wyciszona po bokach struna i tak faluje, czyli wada struny lub mostka, nie stroju.
+- Temperacje historyczne (Werckmeister III, Vallotti, Kirnberger) i A4 od 415 do 442.
+- Kontrola słuchem: apka podaje interwał, oczekiwane dudnienie i ocenia zmierzone.
+
+**Fanaberie**
+
+- Dziennik klimatu: ESP32 z czujnikiem wilgotności, korelacja z dryfem stroju w Grafanie.
+- Budżet błędu stroju: alert, gdy SLO pianina spada.
+- Raport „przed i po” w HTML lub PDF.
+- Podgląd brzmienia krzywej docelowej, zanim ruszysz kołek (synteza ze zmierzonych partiali).
+
+## 8. Architektura
+
+```mermaid
+flowchart LR
+  subgraph win["Windows: muzykant.exe"]
+    src["Mikrofon / interfejs USB / WAV / syntezator"] --> cap["wątek audio"]
+    cap -->|bufor kołowy| dsp["wątek DSP: muzykant-core"]
+    dsp -->|wiersze widma| ui["GUI: egui + wgpu"]
+    dsp -->|pomiary| st["sesja i akcje"]
+    st --> ui
+    st --> db[("SQLite + WAV")]
+  end
+  st -. "OTLP, opcjonalnie" .-> graf["Grafana w Dockerze"]
+  db --> cli["muzykant-cli: analiza i raporty"]
+```
+
+```text
+crates/
+  muzykant-core/    DSP, inharmoniczność, krzywa, akcje; zero I/O
+  muzykant-synth/   generator dźwięków o znanej prawdzie (F0, B, struny, szum)
+  muzykant-store/   SQLite, migracje, pliki WAV
+  muzykant-app/     eframe/egui, audio, wątki
+  muzykant-cli/     analyze, replay, report, bench
+lab/                notatniki Python do prototypów algorytmów
+docs/               KNOWLEDGE.md, ROADMAP.md, adr/
+```
+
+Wątek audio tylko kopiuje próbki do bufora. DSP publikuje gotowe wiersze i zdarzenia. GUI niczego nie liczy.
+
+### Wersje sprawdzone w crates.io 2026-12-27
+
+| Rola | Crate |
+|---|---|
+| GUI | `eframe`/`egui` 0.38.1, `egui_plot` 0.39.0, testy `egui_kittest` 0.38.1 |
+| Audio | `cpal` 0.18.2, `wasapi` 0.28.0, bufor `rtrb` 0.4.1, WAV `hound` 3.5.1 |
+| DSP | `realfft` 3.5.1, `rustfft` 6.4.1 |
+| Dane | `rusqlite` 0.44.0, `rusqlite_migration` 2.9.0, `serde` 1.0 |
+| Obserwowalność | `tracing` 0.1, `opentelemetry` i `opentelemetry-otlp` 0.33.1 |
+| Testy | `proptest` 1.12.0, `criterion` 0.8.2, `insta` 1.49.0, `cargo-nextest` |
+| Czujniki | `serialport` 4.10.1 |
+
+Rust co najmniej 1.95 (wymaga tego egui 0.38), edycja 2024.
+
+**Uwaga na egui.** API zmienia się co wydanie, a modele językowe znają stare. Od 0.34 aplikacja implementuje `App::ui(&mut self, ui, frame)` zamiast `update(ctx, frame)`, a `SidePanel` i `TopBottomPanel` zastąpił `Panel`. Przypnij wersję i sprawdzaj docs.rs. `eframe` 0.38.1 używa `wgpu` 30, choć w crates.io jest już 31; nie dodawaj własnej wersji, korzystaj z `eframe::wgpu`.
+
+Odrzucone na teraz: Tauri i Dioxus (na desktopie domyślnie webview, więc strumień klatek szedłby przez most do JS), Iced i Slint (dobre, ale mniej gotowych narzędzi do wykresów na żywo i do testowania apki przez agenta).
+
+### Dane
+
+- `piano`: marka, model, mapa strun, A4, uwagi
+- `run`: rodzaj (diagnoza, zgrubny, dokładny, weryfikacja), A4, temperacja, krzywa, urządzenie, `dsp_version`, temperatura, wilgotność
+- `strike`: klawisz, struna lub cały chór, `f1_hz`, `b`, `spread`, pewność, partiale, ścieżka WAV
+- `curve`: wersja algorytmu, parametry, 88 punktów
+- `action`: polecenie, wynik, czas
+
+W bazie trzymamy Hz (`f64`). Centy liczymy z Hz i krzywej, bo krzywa może się zmienić.
+
+## 9. Praca, Docker, CI
+
+**Pętla dla agenta (WSL).** Wersja linuksowa z `--input synth`, okno przez WSLg. Z funkcją `eframe/inspection` i zmienną `EGUI_INSPECTION=1` serwer `egui_mcp` pozwala agentowi czytać drzewo widżetów, klikać i robić zrzuty działającej apki:
+
+```bash
+cargo install --git https://github.com/rerun-io/kittest_inspector egui_mcp
+claude mcp add egui egui-mcp
+EGUI_INSPECTION=1 cargo run -p muzykant-app --features eframe/inspection -- --input synth
+```
+
+**Pętla dla człowieka (Windows).** Kompilacja skrośna w WSL, a `.exe` uruchamiasz prosto z terminala WSL i masz prawdziwy mikrofon:
+
+```bash
+rustup target add x86_64-pc-windows-gnu && sudo apt install mingw-w64
+cargo build --release --target x86_64-pc-windows-gnu -p muzykant-app
+./target/x86_64-pc-windows-gnu/release/muzykant.exe
+```
+
+Prototyp z `egui`, `cpal` i `wasapi` zbudował się tak na Linuksie do poprawnego pliku `.exe`; na samym Windows nie był jeszcze uruchamiany **[sym]**.
+
+Buduj na mocniejszym komputerze albo w CI. Na Surface wystarczy skopiować jeden plik. Repo trzymaj w systemie plików WSL, nie w `/mnt/c`.
+
+**Docker**
+
+- obraz z narzędziami (Rust, MinGW, nextest, cargo-deny) wspólny dla devcontainera i CI
+- `compose.yml` z `grafana/otel-lgtm` (porty 3000, 4317, 4318): Grafana, Prometheus, Loki i Tempo w jednym kontenerze, przeznaczone do dewelopmentu
+- metryki: `muzykant_frame_seconds`, `muzykant_dsp_seconds`, `muzykant_audio_xruns_total`, `muzykant_key_offset_cents{piano,run,key}`; run jako ślad, klawisz jako span
+
+**CI na GitHub Actions**
+
+1. Linux w kontenerze: fmt, clippy, testy, test dokładności, zrzuty UI z `egui_kittest`.
+2. `windows-latest`: budowa `.exe` (MSVC) jako artefakt, na tagu wydanie.
+3. `cargo-deny` (licencje i podatności), Renovate.
+
+**Dane testowe**
+
+- syntetyczne z `muzykant-synth`: główna bramka, znana prawda, brak plików w repo
+- Salamander Grand Piano (CC BY 3.0, 48 kHz/24 bit, co małą tercję)
+- University of Iowa MIS: pojedyncze dźwięki fortepianu
+- własne nagrania z runów, przez Git LFS lub poza repo
+- niezależny punkt odniesienia: `pianito analyze plik.wav`
+
+## 10. Plan B: przeglądarka
+
+Kiedy wybrać: gdy S24 ma mierzyć bez instalacji albo apka ma działać pod adresem. Ten sam prototyp egui kompiluje się do `wasm32-unknown-unknown` **[sym]**.
+
+- Mikrofon: `getUserMedia` z `echoCancellation`, `noiseSuppression` i `autoGainControl` ustawionymi na `false`. Chrome bez włączonego tłumienia echa nie rusza sprzętowej redukcji szumów, więc ulepszenia dźwięku trzeba wyłączyć ręcznie w Windows.
+- Poza `localhost` mikrofon wymaga HTTPS: telefon w LAN potrzebuje certyfikatu (Caddy, mkcert lub Tailscale).
+- WSL 2 w trybie NAT nie jest widoczny w sieci lokalnej. Potrzebne `networkingMode=mirrored` (Windows 11 22H2+) z regułą zapory Hyper-V albo `netsh portproxy`.
+- Wydajność nie jest problemem: okno, FFT 16384 i mapowanie na 2048 kolumn w Rust→WASM to ok. 64 µs na klatkę, czyli 0,4% budżetu 60 fps (serwer 2,3 GHz) **[sym]**.
+- Test e2e bez mikrofonu: Chrome z flagami `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=plik.wav`. Dźwięk A4 +7 centów został odczytany jako +7,0 **[sym]**.
+
+## 11. Sprzęt
+
+Nie kupuj nic przed etapem 0. Ceny orientacyjne z polskich sklepów, grudzień 2026.
+
+| Etap | Sprzęt | Koszt | Co daje |
+|---|---|---|---|
+| 0 | Mikrofon Surface i S24 (nagranie WAV) | 0 zł | Odpowiedź, czy w ogóle trzeba coś kupować |
+| 4 | Klucz stroikowy, kliny, filc, jeśli ich nie masz | zestaw Thomann 215 zł, klin gumowy 7–15 zł | Bez tego nie ma akcji „która struna” |
+| 6a | miniDSP UMIK-1 (USB) | ok. 480–580 zł | Niski szum, pasmo od 20 Hz, bez sterowników |
+| 6b | Przetwornik gitarowy single-coil na statywie + prosty interfejs USB | interfejs ok. 135–160 zł, przetwornik od kilkudziesięciu zł | Słyszy jedną strunę, ignoruje hałas pokoju |
+| 6c | Trzy przetworniki + interfejs 4-wejściowy, np. Behringer UMC404HD | interfejs ok. 425–590 zł | Trzy struny chóru naraz, bez klinów |
+| 7 | ESP32 + czujnik temperatury i wilgotności | kilkadziesiąt zł | Dryf stroju a klimat |
+
+O przetwornikach magnetycznych: stalowe struny działają na nie jak w gitarze, a rdzeń strun owijanych też jest stalowy. Pułapki: magnes zbyt blisko ciągnie strunę i fałszuje wynik, uzwojenie zbiera przydźwięk 50 Hz (pomaga humbucker), a miejsce przyłożenia decyduje, które partiale słychać. Układ „przetwornik na strunę” opisuje patent US 6479738; przed komercjalizacją sprawdź jego status.
+
+Odradzam na start wibrometr laserowy (koszt) i czujnik kąta na kluczu do pomiaru centów (potrzebne setne części stopnia). Czujnik ruchu klucza przyda się najwyżej strażnikowi złego kołka.
+
+**Test wyboru mikrofonu (etap 0).** Osiem klawiszy: A0, C2, A2, A3, A4, A5, A6, C8. Po trzy średnie uderzenia, w chórach dwie struny wyciszone. Porównaj liczbę partiali ponad szumem i rozrzut trzech odczytów. Surface wystarcza, jeśli rozrzut mieści się w ±0,5 centa od C2 do C7. Na S24 użyj rejestratora, który zapisuje WAV bez redukcji szumów.
+
+## 12. Etapy
+
+| Etap | Zakres | Gotowe, gdy |
+|---|---|---|
+| 0. Sonda | Nagrania z Surface i S24, test z rozdziału 11 | Wiadomo, który mikrofon i czy kupować |
+| 1. Rdzeń | `core`, `synth`, `cli analyze`, CI | p95 < 0,3 centa na 88 klawiszach syntetycznych; zgodność z `pianito` ±0,5 centa na własnych WAV |
+| 2. Oczy | Apka: widmo, wodospad, mapa klawiszy, igła | p95 klatki < 33 ms na Surface; 10 minut bez xrunów |
+| 3. Diagnoza | Prowadzone 88 klawiszy, B, procenty, raport, SQLite | Dwa kolejne runy różnią się medianą ≤ 1 centa |
+| 4. Strojenie | Krzywa docelowa, karta akcji, kliny, zoom chóru, strażnik złego kołka | Oktawa F3–F4 nastrojona: unisony ≤ 1 centa, potwierdzone nowym runem |
+| 5. Runy | Porównania, przejście zgrubne z nauką opadania, Grafana | Widać dryf każdej struny między runami |
+| 6. Sprzęt | UMIK-1, potem przetwornik, potem trzy kanały | Apka sama wskazuje strunę w chórze bez klinów |
+| 7. Dodatki | Temperacje, wersja web lub Android, ESP32 | według potrzeb |
+
+Najwięcej niewiadomych jest w etapach 0, 1 i 4, więc tam warto iść najwcześniej z prawdziwym instrumentem.
+
+## 13. Ryzyka i otwarte decyzje
+
+- **Symulacja to nie pianino.** Po etapie 1 każda zmiana DSP musi przejść też na własnych nagraniach.
+- **Ulepszenia dźwięku w Windows** (redukcja szumów, skupienie na głosie) zniekształcają wybrzmienie. Wyłącz je w ustawieniach dźwięku albo użyj trybu RAW.
+- **Surface.** Nie wiadomo, czy to Pro 4 (2015), czy Laptop 4 (2021). Na słabszym kompilacja będzie uciążliwa, uruchamianie nie.
+- **Licencja.** `pianito` jest na MIT, więc wolno z niego czerpać z podaniem źródła. Entropy Piano Tuner jest na GPL-3: pomysły tak, kod tylko, gdy muzykant też będzie na GPL.
+- **Nazwa.** `muzykant` i `muzykant-core` są wolne na crates.io (sprawdzone 2026-12-27).
+- Pierwsze ADR-y do spisania: 0001 natywna apka zamiast web, 0002 egui, 0003 SQLite i surowe WAV, 0004 definicja procentu rozstrojenia.
+- Do decyzji: licencja repo, tylko pianino czy też fortepian, język commitów.
+
+## 14. Źródła
+
+Akustyka i strojenie
+
+- Rigaud, David, Daudet, *A parametric model and estimation techniques for the inharmonicity and tuning of the piano*, JASA 133(5), 2013: <https://hal-imt.archives-ouvertes.fr/hal-00856735>
+- Rigaud, David, *Piano sound analysis using NMF with inharmonicity constraint*, EUSIPCO 2012 (zakres B): <https://new.eurasip.org/Proceedings/Eusipco/Eusipco2012/Conference/papers/1569585169.pdf>
+- Hinrichsen, *Entropy-based tuning of musical instruments* (inne podejście do krzywej): <https://arxiv.org/abs/1203.5101>
+- J. Page, zapas przy podnoszeniu stroju: <https://mmdigest.com/Archives/Digests/200203/2002.03.31.09.html>
+- Dyskusja o zmierzonym opadaniu: <https://forum.pianoworld.com/ubbthreads.php/topics/2755047/re-using-easy-piano-tuner.html>
+- Instrukcja TuneLab, strojenie po szczytach widma: <https://www.scribd.com/doc/274599186/TuneLab-Android-Manual>
+- M. Cerisano, *Unison Drift*, PTJ 2016: <https://www.scribd.com/document/728465945/PTJ-Unison-Drift-For-Public>
+- Czujniki magnetyczne, dyskusja PTG: <https://my.ptg.org/discussion/use-of-magnetic-sensors-for-piano-tuning-a-scorecard>
+- Patent US 6479738: <https://patents.google.com/patent/US6479738>
+
+Kod i narzędzia
+
+- `pianito` i raport z testu na pianinie: <https://github.com/4esv/pianito>
+- egui, lista zmian (0.34 API, 0.35 `egui_mcp`): <https://github.com/emilk/egui/blob/main/CHANGELOG.md>
+- `cpal`: <https://github.com/RustAudio/cpal>, `wasapi`: <https://crates.io/crates/wasapi>
+- WSLg, dźwięk przez RDP: <https://github.com/microsoft/wslg>
+- Sieć w WSL 2: <https://learn.microsoft.com/en-us/windows/wsl/networking>
+- Chrome a sprzętowa redukcja szumów: <https://developer.chrome.com/blog/disabling-hardware-noise-suppression>
+- `grafana/otel-lgtm`: <https://github.com/grafana/docker-otel-lgtm>
+- AGENTS.md w Claude Code: <https://code.claude.com/docs/en/memory>
+
+Próbki: Salamander Grand Piano <https://github.com/sfzinstruments/SalamanderGrandPiano>, Iowa MIS <https://theremin.music.uiowa.edu/MISpiano.html>
+
+Ceny: UMIK-1 (Allegro, poweraudio.pl), UMC404HD (muziker.pl, taurustechstage.pl), zestaw stroikowy (thomann.pl), kliny (pianorenovation.pl).

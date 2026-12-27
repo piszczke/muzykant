@@ -1,0 +1,14 @@
+# Zasady commitów i wersji. Opis: AGENTS.md, "Commity i wersje".
+# Sprawdzone z cocogitto 7.0.0 (cargo install --locked cocogitto).
+tag_prefix = "v"
+scopes = ["core", "synth", "store", "app", "cli", "lab", "deps"]
+ignore_merge_commits = true
+
+[commit_types]
+perf = { bump_patch = true, changelog_title = "Performance" }
+revert = { bump_patch = true, changelog_title = "Revert" }
+
+[git_hooks.commit-msg]
+script = """#!/bin/sh
+cog verify --file "$1"
+"""
