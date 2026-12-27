@@ -125,6 +125,12 @@ cog check                       # cała historia
 cog bump --auto --dry-run       # jaka będzie następna wersja
 ```
 
+Repo używa formatu obiektów SHA-256, a `cog` 7.0 go nie obsługuje. Dlatego `cog install-hook`, `cog check` i `cog bump` kończą się błędem, a działa tylko `cog verify`. Hook zakładamy ręcznie:
+
+```bash
+printf '#!/bin/sh\ncog verify --file "$1"\n' > .git/hooks/commit-msg && chmod +x .git/hooks/commit-msg
+```
+
 ## Styl
 
 Kod i nazwy po angielsku. Dokumentacja i UI po polsku; teksty UI w jednym pliku tłumaczeń. Małe PR-y: jeden cel, jeden etap.
