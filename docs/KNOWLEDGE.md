@@ -395,7 +395,7 @@ Najwięcej niewiadomych jest w etapach 0, 1 i 4, więc tam warto iść najwcześ
 - **Licencja.** `pianito` jest na MIT, więc wolno z niego czerpać z podaniem źródła. Entropy Piano Tuner jest na GPL-3: pomysły tak, kod tylko, gdy muzykant też będzie na GPL.
 - **Nazwa.** `muzykant` i `muzykant-core` są wolne na crates.io (sprawdzone 2026-12-27).
 - Pierwsze ADR-y do spisania: 0001 natywna apka zamiast web, 0002 egui, 0003 SQLite i surowe WAV, 0004 definicja procentu rozstrojenia.
-- Do decyzji: licencja repo, tylko pianino czy też fortepian, język commitów.
+- Rozstrzygnięte: repo na licencji MIT, nagłówki commitów po angielsku, na start pianino (fortepian przez edytowalną mapę strun). Kolejność prac: `docs/ROADMAP.md`.
 
 ## 14. Źródła
 
