@@ -1,0 +1,20 @@
+[graph]
+targets = ["x86_64-pc-windows-gnu", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+
+[licenses]
+allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib"]
+confidence-threshold = 0.9
+unused-allowed-license = "allow"
+# Narrow exceptions for crates pulled in by dependencies the project prescribes.
+exceptions = [
+    # Unicode tables inside serde_derive; build time only.
+    { crate = "unicode-ident", allow = ["Unicode-3.0"] },
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
