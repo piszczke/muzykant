@@ -1,0 +1,21 @@
+[package]
+name = "muzykant-core"
+description = "Piano tuning DSP: pitch, inharmonicity, target curve, actions. No I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+realfft.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+muzykant-synth.workspace = true
+proptest.workspace = true
