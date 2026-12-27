@@ -1,11 +1,14 @@
 //! Piano tuning core. Pure functions over samples: no I/O, clocks, threads or GUI.
 
+pub mod curve;
+pub mod display;
 pub mod inharmonicity;
 pub mod measure;
 mod spectrum;
 pub mod stream;
 pub mod units;
 
+pub use curve::{CURVE_VERSION, TargetCurve};
 pub use measure::{Analyzer, Chorus, Measurement, Partial, Rejection, Request};
 pub use stream::{Meter, MeterEvent};
 pub use units::{KeyIndex, StringIndex, StringMap, cents_between, shift_cents};
