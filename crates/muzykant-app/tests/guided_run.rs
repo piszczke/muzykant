@@ -1,7 +1,7 @@
 //! The whole app with the virtual piano: sound, threads, database and window together.
 #![allow(clippy::unwrap_used)]
 
-use eframe::egui::accesskit::Role;
+use eframe::egui::{Key, accesskit::Role};
 use egui_kittest::{Harness, kittest::Queryable};
 use muzykant_app::{
     app::{App, Options},
@@ -12,7 +12,7 @@ use muzykant_core::{
     Chorus, DSP_VERSION, KeyIndex, Measurement, StringMap, TargetCurve, shift_cents,
     tuning::StopReason,
 };
-use muzykant_store::{Db, NewPiano, RunKind};
+use muzykant_store::{Db, NewPiano, RunKind, Settings};
 use std::{
     path::Path,
     time::{Duration, Instant},
@@ -166,4 +166,32 @@ fn a_string_is_tuned_saved_and_a_dead_pin_is_stopped() {
     let run = db.unfinished_run(1, RunKind::Fine).unwrap().unwrap();
     let results: Vec<_> = db.actions(run.id).unwrap().iter().map(|a| a.stopped).collect();
     assert_eq!(results, [None, Some(StopReason::NoResponse)]);
+}
+
+#[test]
+fn hidden_staff_stays_hidden_after_closing() {
+    let staff = |h: &Harness<'static, App>| h.query_by_label_contains(i18n::HEARD).is_some();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = open(dir.path());
+    // The settings are read before the list of pianos, on another thread.
+    press(&mut h, i18n::DIAGNOSIS);
+    press(&mut h, i18n::BACK);
+    assert!(staff(&h));
+    h.key_press(Key::P);
+    h.run_steps(3);
+    assert!(!staff(&h));
+    drop(h);
+    let start = Instant::now();
+    while !Settings::load(dir.path()).staff_hidden {
+        assert!(start.elapsed() < Duration::from_secs(20), "never saved");
+        std::thread::sleep(Duration::from_millis(15));
+    }
+
+    let mut h = open(dir.path());
+    let start = Instant::now();
+    while staff(&h) {
+        assert!(start.elapsed() < Duration::from_secs(20), "the staff came back");
+        std::thread::sleep(Duration::from_millis(15));
+        h.step();
+    }
 }

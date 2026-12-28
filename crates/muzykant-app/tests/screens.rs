@@ -311,6 +311,31 @@ fn staff_shows_what_is_heard() {
 }
 
 #[test]
+fn hidden_staff_gives_its_place_to_the_waterfall() {
+    let mut s = state(49);
+    s.set_sounding(1);
+    strike(&mut s, &[-12.0]);
+    tune(&mut s);
+    let mut h = window(s);
+    let heard = format!("{}: a¹", i18n::HEARD);
+    h.key_press(Key::P);
+    h.run();
+    assert!(h.query_by_label(&heard).is_none());
+    assert_eq!(h.state().intents, [Intent::SaveSettings]);
+    h.snapshot("staff_hidden");
+    // The tutorial still has something to point at.
+    h.state_mut().state.tutorial = Some(muzykant_app::help::STAFF_STEP);
+    assert_eq!(i18n::TUTORIAL_STEPS[muzykant_app::help::STAFF_STEP].0, "Pięciolinia");
+    h.run();
+    h.get_by_label(&heard);
+    h.key_press(Key::Escape);
+    h.run();
+    h.key_press(Key::P);
+    h.run();
+    h.get_by_label(&heard);
+}
+
+#[test]
 fn staff_hears_the_key_even_when_another_is_chosen() {
     let mut s = state(49);
     s.set_sounding(1);
@@ -363,8 +388,10 @@ fn letters_typed_into_a_field_open_nothing() {
     h.run();
     h.key_press(Key::S);
     h.key_press(Key::I);
+    h.key_press(Key::P);
     h.run();
     assert!(!h.state().state.sheet && h.state().state.tutorial.is_none());
+    assert!(!h.state().state.settings.staff_hidden);
 }
 
 #[test]

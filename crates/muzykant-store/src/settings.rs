@@ -11,6 +11,8 @@ const FILE: &str = "settings.json";
 pub struct Settings {
     /// Keyboard shown before a piano is chosen.
     pub keyboard: KeyRange,
+    /// The waterfall takes the place of the staff.
+    pub staff_hidden: bool,
 }
 
 impl Settings {
@@ -37,9 +39,13 @@ mod tests {
     fn settings_survive_and_damage_is_harmless() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Settings::load(dir.path()), Settings::default());
-        let s = Settings { keyboard: KeyRange::COMMON[1] };
+        let s = Settings { keyboard: KeyRange::COMMON[1], staff_hidden: true };
         s.save(dir.path()).unwrap();
         assert_eq!(Settings::load(dir.path()), s);
+        // Written before the staff could be hidden.
+        std::fs::write(dir.path().join(FILE), r#"{"keyboard":[16,76]}"#).unwrap();
+        let old = Settings::load(dir.path());
+        assert!(old.keyboard != KeyRange::default() && !old.staff_hidden);
         std::fs::write(dir.path().join(FILE), r#"{"keyboard":[40,41]}"#).unwrap();
         assert_eq!(Settings::load(dir.path()), Settings::default());
     }

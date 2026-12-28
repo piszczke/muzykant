@@ -47,12 +47,14 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     } else {
         (full.height() * 0.24).clamp(200.0, 300.0)
     };
-    // While tuning, the order has to be large. The staff gives up its place.
-    let staff_height = if tuning { 0.0 } else { (full.height() * 0.17).clamp(110.0, 170.0) };
+    // While tuning, the order has to be large, so the staff gives up its place there too.
+    let explained = state.tutorial == Some(help::STAFF_STEP);
+    let with_staff = !tuning && (!state.settings.staff_hidden || explained);
+    let staff_height = if with_staff { (full.height() * 0.17).clamp(110.0, 170.0) } else { 0.0 };
     let bottom = full.bottom() - theme::MARGIN * 0.8;
     let staff =
         Rect::from_min_max(pos2(area.left(), bottom - staff_height), pos2(area.right(), bottom));
-    let cards_bottom = if tuning { bottom } else { staff.top() - theme::GAP * 0.6 };
+    let cards_bottom = if with_staff { staff.top() - theme::GAP * 0.6 } else { bottom };
     let cards = Rect::from_min_max(
         pos2(area.left(), cards_bottom - cards_height),
         pos2(area.right(), cards_bottom),
@@ -83,7 +85,7 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     });
     card(ui, b, |ui| meter(ui, state));
     card(ui, c, |ui| chorus(ui, state));
-    if !tuning {
+    if with_staff {
         staff::flight(ui.painter(), staff, &state.flight);
         let heard = state.flight.sounding().map_or(i18n::HEARD_NOTHING.into(), i18n::key_name);
         widgets::describe(ui, staff, "staff", &format!("{}: {heard}", i18n::HEARD));
@@ -104,7 +106,7 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
         verdict: a,
         meter: b,
         chorus: c,
-        staff: if tuning { a } else { staff },
+        staff: if with_staff { staff } else { a },
     };
     help::tutorial(ui, full, &places, state, &mut intents);
     intents
@@ -390,6 +392,11 @@ fn keys_pressed(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
     }
     if pressed(egui::Key::F) {
         state.grid = !state.grid;
+    }
+    // There is no staff to hide while tuning.
+    if pressed(egui::Key::P) && state.screen != Screen::Tune {
+        state.settings.staff_hidden = !state.settings.staff_hidden;
+        intents.push(Intent::SaveSettings);
     }
     let by = ui.input(|i| {
         i16::from(i.key_pressed(egui::Key::ArrowRight))
