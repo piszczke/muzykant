@@ -1,6 +1,6 @@
 # muzykant: baza wiedzy
 
-Stan na 2026-12-27. Ten plik mówi „dlaczego”. Krótkie reguły pracy dla agentów są w `AGENTS.md`.
+Stan na 2026-12-28. Ten plik mówi „dlaczego”. Krótkie reguły pracy dla agentów są w `AGENTS.md`.
 
 Oznaczenia: **[sym]** to wynik symulacji lub próbnej kompilacji zrobionej przy pisaniu tego dokumentu, **[prop]** to propozycja startowa do skorygowania na prawdziwym instrumencie. Reszta ma źródło w rozdziale 14.
 
@@ -157,7 +157,7 @@ Jedna struna, mikrofon ucinający pasmo poniżej 200 Hz, szum pokoju i przydźwi
 | C5–B5 | 1–4 | 0,3 s | 0,05 |
 | C6–C8 | 1 | 0,3 s | 0,04 |
 
-Wniosek: jeśli wbudowany mikrofon da ok. 20 dB odstępu od szumu, nie on będzie wąskim gardłem, tylko chór strun, akustyka pokoju i ręka na kluczu. Prawdziwy instrument wypadnie gorzej niż symulacja, dlatego etap 0 sprawdza to na nagraniach.
+Wniosek: jeśli mikrofon da ok. 20 dB odstępu od szumu, nie on będzie wąskim gardłem, tylko chór strun, akustyka pokoju i ręka na kluczu. Prawdziwy instrument wypadnie gorzej niż symulacja, dlatego fazy 1–3 (rozdział 12) sprawdzają to na nagraniach.
 
 Dwie pułapki, które wyszły w symulacji: zgrubne szukanie na długim oknie gubi szczyty w wiolinie (szczyt węższy niż krok siatki), a powyżej C6 drugi partial tylko przeszkadza.
 
@@ -355,47 +355,216 @@ Kiedy wybrać: gdy S24 ma mierzyć bez instalacji albo apka ma działać pod adr
 
 ## 11. Sprzęt
 
-Nie kupuj nic przed etapem 0. Ceny orientacyjne z polskich sklepów, grudzień 2026.
+Zaczynamy od rejestratora **Zoom H1n**, który już jest. Nic nie kupuj przed bramką po fazie 3, a klucz i kliny dopiero przed fazą 5. Ustawienia i protokół nagrań: 12.1. Ceny orientacyjne z polskich sklepów, grudzień 2026.
 
-| Etap | Sprzęt | Koszt | Co daje |
+| Faza | Sprzęt | Koszt | Co daje |
 |---|---|---|---|
-| 0 | Mikrofon Surface i S24 (nagranie WAV) | 0 zł | Odpowiedź, czy w ogóle trzeba coś kupować |
-| 4 | Klucz stroikowy, kliny, filc, jeśli ich nie masz | zestaw Thomann 215 zł, klin gumowy 7–15 zł | Bez tego nie ma akcji „która struna” |
-| 6a | miniDSP UMIK-1 (USB) | ok. 480–580 zł | Niski szum, pasmo od 20 Hz, bez sterowników |
-| 6b | Przetwornik gitarowy single-coil na statywie + prosty interfejs USB | interfejs ok. 135–160 zł, przetwornik od kilkudziesięciu zł | Słyszy jedną strunę, ignoruje hałas pokoju |
-| 6c | Trzy przetworniki + interfejs 4-wejściowy, np. Behringer UMC404HD | interfejs ok. 425–590 zł | Trzy struny chóru naraz, bez klinów |
-| 7 | ESP32 + czujnik temperatury i wilgotności | kilkadziesiąt zł | Dryf stroju a klimat |
+| 0–4 | Zoom H1n, statyw, kabel mini-jack | 0 zł, ew. kabel | Nagrania WAV 24 bit, na żywo przez USB w 16 bitach |
+| 2–3, opcjonalnie | Kliny gumowe | 7–15 zł za sztukę | Nagranie pojedynczych strun |
+| 5 | Klucz, kliny, taśma filcowa, szczypce Pappsa, okulary ochronne | ok. 260 zł (sam zestaw Thomann 215 zł) | Bez tego nie ma akcji „która struna” |
+| 6a–6d | UMIK-1, przetworniki, interfejsy, lepszy klucz | tabela w 12.7 | Mniej szumu, potem osobny kanał na strunę |
+| później | ESP32 + czujnik temperatury i wilgotności | kilkadziesiąt zł | Dryf stroju a klimat |
+
+UMIK-1 działa po USB bez sterowników, ma niski szum i pasmo od 20 Hz. Przetwornik gitarowy (single-coil na statywie) słyszy jedną strunę i ignoruje hałas pokoju, a trzy naraz obejmują cały chór bez klinów.
 
 O przetwornikach magnetycznych: stalowe struny działają na nie jak w gitarze, a rdzeń strun owijanych też jest stalowy. Pułapki: magnes zbyt blisko ciągnie strunę i fałszuje wynik, uzwojenie zbiera przydźwięk 50 Hz (pomaga humbucker), a miejsce przyłożenia decyduje, które partiale słychać. Układ „przetwornik na strunę” opisuje patent US 6479738; przed komercjalizacją sprawdź jego status.
 
 Odradzam na start wibrometr laserowy (koszt) i czujnik kąta na kluczu do pomiaru centów (potrzebne setne części stopnia). Czujnik ruchu klucza przyda się najwyżej strażnikowi złego kołka.
 
-**Test wyboru mikrofonu (etap 0).** Osiem klawiszy: A0, C2, A2, A3, A4, A5, A6, C8. Po trzy średnie uderzenia, w chórach dwie struny wyciszone. Porównaj liczbę partiali ponad szumem i rozrzut trzech odczytów. Surface wystarcza, jeśli rozrzut mieści się w ±0,5 centa od C2 do C7. Na S24 użyj rejestratora, który zapisuje WAV bez redukcji szumów.
+**Mikrofon Surface i S24** to zapas, nie punkt wyjścia. Porównasz je z H1n zestawem krótkim z 12.1: liczba partiali ponad szumem i rozrzut trzech odczytów. Wystarczają, jeśli rozrzut mieści się w ±0,5 centa od C2 do C7. Na S24 użyj rejestratora, który zapisuje WAV bez redukcji szumów.
 
-## 12. Etapy
+## 12. Fazy i etapy
 
-| Etap | Zakres | Gotowe, gdy |
+**Zasada:** najpierw testy na sprzęcie, który już jest (Zoom H1n), od źródła o znanej odpowiedzi do najtrudniejszego. Strojenie i zakupy dopiero, gdy pomiar jest wiarygodny.
+
+```mermaid
+flowchart LR
+  F0["0. Przygotowanie"] --> F1["1. Syntezator<br/>czy program liczy dobrze"]
+  F1 --> F2["2. Nastrojone pianino<br/>czy pomiar działa na strunach"]
+  F2 --> F3["3. Moje pianino<br/>diagnoza"]
+  F3 --> B{"Bramka:<br/>czy H1n wystarcza?"}
+  B --> F4["4. Pomiar na żywo"]
+  F4 --> F5["5. Pierwsze strojenie"]
+  F5 --> F6["6. Setup profesjonalny"]
+```
+
+| Faza | Pytanie | Sprzęt | Koszt |
+|---|---|---|---|
+| 0 | Czy nagrania są czyste i powtarzalne? | H1n, statyw, kabel | 0 zł |
+| 1 | Czy program liczy poprawnie? | syntezator + H1n | kabel mini-jack |
+| 2 | Czy pomiar działa na prawdziwych strunach? | nastrojone pianino + H1n | 0 zł |
+| 3 | W jakim stanie jest moje pianino? | moje pianino + H1n | 0 zł, ew. kliny |
+| 4 | Czy to samo działa na żywo? | H1n przez USB | 0 zł |
+| 5 | Czy umiem tym stroić? | klucz, kliny, szczypce Pappsa | ok. 260 zł |
+| 6 | Co daje lepszy sprzęt? | UMIK-1, potem przetworniki | od ok. 480 zł |
+
+### 12.1 Faza 0. Przygotowanie
+
+Potrzebne w programie: `muzykant-cli analyze plik.wav`. GUI nie jest konieczne do faz 1–3.
+
+Czego `analyze` jeszcze nie umie (stan na 2026-12-28): mierzy jeden klawisz na plik (`--key`), więc zestawu krótkiego i pełnego nie przejdzie za jednym razem; nie podaje poziomu szumu; liczbę partiali widać tylko w `--json`; ze stereo bierze głośniejszy kanał i nie porównuje go z drugim.
+
+**Ustawienia Zoom H1n**
+
+| Ustawienie | Wartość | Dlaczego |
 |---|---|---|
-| 0. Sonda | Nagrania z Surface i S24, test z rozdziału 11 | Wiadomo, który mikrofon i czy kupować |
-| 1. Rdzeń | `core`, `synth`, `cli analyze`, CI | p95 < 0,3 centa na 88 klawiszach syntetycznych; zgodność z `pianito` ±0,5 centa na własnych WAV |
-| 2. Oczy | Apka: widmo, wodospad, mapa klawiszy, igła | p95 klatki < 33 ms na Surface; 10 minut bez xrunów |
-| 3. Diagnoza | Prowadzone 88 klawiszy, B, procenty, raport, SQLite | Dwa kolejne runy różnią się medianą ≤ 1 centa |
-| 4. Strojenie | Krzywa docelowa, karta akcji, kliny, zoom chóru, strażnik złego kołka | Oktawa F3–F4 nastrojona: unisony ≤ 1 centa, potwierdzone nowym runem |
-| 5. Runy | Porównania, przejście zgrubne z nauką opadania, Grafana | Widać dryf każdej struny między runami |
-| 6. Sprzęt | UMIK-1, potem przetwornik, potem trzy kanały | Apka sama wskazuje strunę w chórze bez klinów |
-| 7. Dodatki | Temperacje, wersja web lub Android, ESP32 | według potrzeb |
+| Format | WAV 48 kHz / 24 bit | MP3 odpada: kompresja usuwa słabe partiale |
+| LO CUT | wyłączone | tnie bas |
+| AUTO LEVEL | wyłączone | zmienia głośność w trakcie wybrzmienia |
+| LIMITER | wyłączone | zniekształca atak |
+| Poziom | szczyt ok. −12 dB przy mocnym uderzeniu | zapas przed przesterowaniem |
 
-Najwięcej niewiadomych jest w etapach 0, 1 i 4, więc tam warto iść najwcześniej z prawdziwym instrumentem.
+- Do testów nagrywaj na kartę i importuj plik. Przez USB H1n działa w 16 bitach, co wystarczy do pracy na żywo (faza 4).
+- Częstotliwość próbkowania czytaj z nagłówka WAV. Potraktowanie pliku 44,1 kHz jak 48 kHz daje błąd 147 centów.
+- H1n jest stereo. Licz z jednego kanału, drugi traktuj jako kontrolę: wyniki powinny być takie same.
+- Ustaw H1n na statywie, 20–40 cm od strun, i zapisz pozycję. Nie kładź go na instrumencie.
+
+**Protokół nagrania**
+
+- **Zestaw krótki:** 10 klawiszy (A0, C1, C2, A2, A3, A4, A5, A6, F♯7, C8), po 3 średnie uderzenia, klawisz trzymany 4 s, 1 s przerwy.
+- **Zestaw pełny:** 88 klawiszy od A0 do C8, po jednym uderzeniu.
+- Na początku każdego pliku 5 s ciszy: to pomiar szumu.
+- Nazwa: `RRRR-MM-DD_zrodlo_tor_zestaw.wav`, np. `2026-12-28_syntezator-pila_line_krotki.wav`.
+- Obok plik `.json`: instrument, pozycja mikrofonu, temperatura, wilgotność, uwagi.
+
+**Gotowe, gdy:** trzy próbne nagrania bez przesterowania, a `analyze` podaje poziom szumu i liczbę partiali.
+
+### 12.2 Faza 1. Syntezator: test programu
+
+Syntezator wyjdzie idealnie **tylko przy właściwej barwie i ustawieniach**. Barwa fortepianu to próbki prawdziwego instrumentu i często ma włączony stretch tuning, czyli celowe odchylenia na skrajach.
+
+**Ustawienia syntezatora:** temperacja równa, A4 = 440 Hz, transpozycja 0, stretch tuning wyłączony, bez chorusa, vibrata, detune, pogłosu i drugiego oscylatora.
+
+| Test | Barwa | Tor | Co sprawdza |
+|---|---|---|---|
+| 1A | fala piłokształtna | wyjście słuchawkowe → wejście LINE IN w H1n | sam program, bez akustyki |
+| 1B | fala piłokształtna | głośnik → mikrofony H1n | co dodaje mikrofon i pokój |
+| 1C | fortepian, stretch wyłączony i włączony | kabel | czy program widzi krzywą i inharmoniczność |
+
+Dlaczego piła, a nie sinus: basu szukamy po wyższych partialach, a sinus ich nie ma. W symulacji sinus nie dawał odczytu dla A3 i niżej, a piła była czytana poprawnie od A0 do C8.
+
+Zacznij od małej głośności, bo wyjście słuchawkowe łatwo przesteruje wejście.
+
+**Czego się spodziewać**
+
+- Wszystkie klawisze mogą mieć **tę samą** małą odchyłkę. To różnica zegarów syntezatora i H1n (50 ppm to 0,09 centa), nie błąd. Odejmij ją i zapisz jako stałą kalibracji.
+- W 1A inharmoniczność B ma wyjść praktycznie zero. Program musi to znosić.
+- W 1C bas może być lekko niżej, a wiolin wyżej, gładko od środka na zewnątrz.
+- W 1B mały głośnik może nie oddać basu. To wada głośnika, nie programu.
+
+**Gotowe, gdy [prop]:**
+
+- 1A: po odjęciu stałej 95% klawiszy w ±0,3 centa, żadnej pomyłki o oktawę
+- 1B różni się od 1A najwyżej o 0,5 centa od C2 do C7
+- 1C: włączenie stretch tuning widać w wyniku
+
+Jeśli 1A nie przechodzi, błąd jest w programie. Nie idź dalej.
+
+### 12.3 Faza 2. Nastrojone pianino: test pomiaru
+
+To pierwszy test na strunach. **Nastrojone pianino nie wyjdzie na zero** względem równej temperacji: bas będzie niżej, wiolin wyżej. Oceniaj gładkość krzywej, nie odległość od zera.
+
+1. Wybierz pianino strojone niedawno, najlepiej w ostatnich tygodniach. Zapisz datę strojenia.
+2. Nagraj zestaw krótki dwa razy, między nagraniami zdejmij i ustaw H1n od nowa. To powtarzalność.
+3. Nagraj zestaw pełny.
+4. Jeśli właściciel się zgodzi i masz kliny, nagraj 3–4 klawisze ze środka jako pojedyncze struny.
+
+**Gotowe, gdy [prop]:**
+
+- trzy uderzenia tego samego klawisza w ±0,5 centa od C2 do C7
+- to samo po ponownym ustawieniu mikrofonu: ±1 cent
+- odchyłki układają się w gładką krzywą; typowy klawisz odstaje od niej o mniej niż 2 centy
+- rozjazd chóru w środku skali zwykle poniżej 2 centów
+- co najmniej 80 z 88 klawiszy z pewnym odczytem
+
+**Wynik zostaje na stałe:** nagrania z fazy 1 i 2 to testy regresji. Każda zmiana DSP musi dać na nich ten sam albo lepszy wynik.
+
+### 12.4 Faza 3. Moje pianino: diagnoza
+
+Bez ruszania kołków. Program ma opisać stan, a Ty sprawdzasz uchem, czy się zgadza.
+
+1. Obejrzyj wnętrze: rdza, brakujące struny, pęknięcia, luźne kołki. Zrób zdjęcia i spisz mapę strun (1, 2 lub 3 na klawisz).
+2. Przed uruchomieniem programu wskaż uchem 5 najgorszych klawiszy i zapisz je.
+3. Nagraj zestaw pełny dwa razy, tego samego dnia.
+4. Porównaj z fazą 2: krzywa, rozjazd chórów, liczba partiali.
+
+**Gotowe, gdy [prop]:**
+
+- mediana różnicy między dwoma nagraniami ≤ 1 centa
+- co najmniej 4 z 5 klawiszy wskazanych uchem są wśród najgorszych według programu
+- powstaje raport run 0: procent rozstrojenia każdego klawisza i lista podejrzanych strun
+
+**Stop i telefon do stroiciela,** jeśli całość jest niżej o ok. pół tonu, struny są mocno skorodowane albo kołki nie trzymają.
+
+### Bramka po fazie 3: czy H1n wystarcza?
+
+| Co widzisz | Prawdopodobna przyczyna | Co zrobić |
+|---|---|---|
+| Błędy już w 1A | program | poprawić kod, nic nie kupować |
+| 1A dobrze, 1B źle | głośnik, pokój, ustawienia H1n | sprawdzić LO CUT, przesunąć mikrofon |
+| Brak odczytu tylko A0–C1 | mało basu, przydźwięk | bliżej strun basowych, potem UMIK-1 |
+| Brak odczytu tylko powyżej F♯7 | krótkie wybrzmienie | krótsze okno, mocniejsze uderzenie |
+| Skacze środek skali | rozjechane chóry | kliny, nie mikrofon |
+| Zakłóca hałas otoczenia | mikrofon słyszy pokój | przetwornik przy strunie (faza 6) |
+| Wszystko w progach | – | zostać przy H1n |
+
+### 12.5 Faza 4. Pomiar na żywo
+
+- H1n podłączony przez USB jako interfejs audio, 48 kHz.
+- Wodospad, mapa klawiszy, igła, prowadzenie po klawiszach, zapis runów.
+
+**Gotowe, gdy:** wynik na żywo zgadza się z analizą pliku WAV z tego samego uderzenia w ±0,3 centa, jest co najmniej 30 fps i 10 minut bez zgubionych próbek.
+
+### 12.6 Faza 5. Pierwsze strojenie
+
+**Zakup:** klucz z gwiazdką dobraną do kołków, kliny gumowe, taśma filcowa, szczypce Pappsa, okulary ochronne. Najpierw zmierz kołek suwmiarką.
+
+1. Jedna struna ze środka skali, potem jeden chór, potem oktawa F3–F4.
+2. Karty akcji, krzywa docelowa i strażnik złego kołka muszą działać przed pierwszym obrotem klucza.
+3. Pomiar od razu, po godzinie i następnego dnia: widać, czy kołki trzymają.
+
+**Gotowe, gdy:** oktawa F3–F4 ma unisony ≤ 1 centa i następnego dnia nie uciekła o więcej niż 2 centy **[prop]**. Dopiero potem całe pianino.
+
+### 12.7 Faza 6. Setup profesjonalny
+
+Kupuj krokami. Każdy zakup musi pobić H1n na tych samych nagraniach z faz 1–3.
+
+| Krok | Sprzęt | Koszt | Kiedy ma sens |
+|---|---|---|---|
+| 6a | miniDSP UMIK-1 | ok. 480–580 zł | bramka wskazała braki w basie lub szum |
+| 6b | jeden przetwornik gitarowy + prosty interfejs USB | interfejs ok. 135–160 zł, przetwornik od kilkudziesięciu zł | hałas otoczenia, pomiar jednej struny |
+| 6c | trzy przetworniki + interfejs 4-wejściowy (np. UMC404HD) | interfejs ok. 425–590 zł | wskazywanie struny bez klinów |
+| 6d | klucz Jahn 36 cm z wymiennymi końcówkami | ok. 1200 zł | stroisz regularnie |
+
+**Gotowe, gdy:** program sam wskazuje, którą strunę chóru ruszyć, bez klinów.
+
+### 12.8 Etapy kodu a fazy
+
+**Faza** to praca z dźwiękiem i instrumentem, **etap** to praca nad programem. Kroki etapów 1–4: `docs/ROADMAP.md`.
+
+| Etap | Zakres | Gotowe, gdy | Potrzebny w fazie |
+|---|---|---|---|
+| 1. Rdzeń | `core`, `synth`, `cli analyze`, CI | p95 < 0,3 centa na 88 klawiszach syntetycznych; zgodność z `pianito` ±0,5 centa na własnych WAV | 0–2 |
+| 2. Oczy | Apka: widmo, wodospad, mapa klawiszy, igła | p95 klatki < 33 ms na Surface; 10 minut bez xrunów | 4 |
+| 3. Diagnoza | Prowadzone 88 klawiszy, B, procenty, raport, SQLite | Dwa kolejne runy różnią się medianą ≤ 1 centa | 3 (raport), 4 (prowadzenie i zapis runów) |
+| 4. Strojenie | Krzywa docelowa, karta akcji, kliny, zoom chóru, strażnik złego kołka | Oktawa F3–F4 nastrojona: unisony ≤ 1 centa, potwierdzone nowym runem | 5 |
+| 5. Runy | Porównania, przejście zgrubne z nauką opadania, Grafana | Widać dryf każdej struny między runami | po 5 |
+| 6. Sprzęt | Osobny kanał na strunę | Apka sama wskazuje strunę w chórze bez klinów | 6 |
+| 7. Dodatki | Temperacje, wersja web lub Android, ESP32 | według potrzeb | – |
+
+### 12.9 Co dalej
+
+Porównywanie runów i dryfu, przejście zgrubne z nauką opadania, Grafana, temperacje historyczne, ESP32 z czujnikiem wilgotności. Szczegóły w rozdziałach 3 i 7.
 
 ## 13. Ryzyka i otwarte decyzje
 
-- **Symulacja to nie pianino.** Po etapie 1 każda zmiana DSP musi przejść też na własnych nagraniach.
+- **Symulacja to nie pianino.** Od fazy 1 każda zmiana DSP musi przejść też na nagraniach z faz 1 i 2.
 - **Ulepszenia dźwięku w Windows** (redukcja szumów, skupienie na głosie) zniekształcają wybrzmienie. Wyłącz je w ustawieniach dźwięku albo użyj trybu RAW.
 - **Surface.** Nie wiadomo, czy to Pro 4 (2015), czy Laptop 4 (2021). Na słabszym kompilacja będzie uciążliwa, uruchamianie nie.
 - **Licencja.** `pianito` jest na MIT, więc wolno z niego czerpać z podaniem źródła. Entropy Piano Tuner jest na GPL-3: pomysły tak, kod tylko, gdy muzykant też będzie na GPL.
 - **Nazwa.** `muzykant` i `muzykant-core` są wolne na crates.io (sprawdzone 2026-12-27).
 - Pierwsze ADR-y do spisania: 0001 natywna apka zamiast web, 0002 egui, 0003 SQLite i surowe WAV, 0004 definicja procentu rozstrojenia.
-- Rozstrzygnięte: repo na licencji MIT, nagłówki commitów po angielsku, na start pianino (fortepian przez edytowalną mapę strun). Kolejność prac: `docs/ROADMAP.md`.
+- Rozstrzygnięte: repo na licencji MIT, nagłówki commitów po angielsku, na start pianino (fortepian przez edytowalną mapę strun). Kolejność prac: rozdział 12, kroki w kodzie: `docs/ROADMAP.md`.
 
 ## 14. Źródła
 

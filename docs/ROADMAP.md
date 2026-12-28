@@ -1,12 +1,12 @@
-# Plan implementacji
+# Plan implementacji (kod)
 
-Stan na 2026-12-27. Zakres autopilota: etapy 1–4. Kryteria etapów pochodzą z rozdziału 12 [bazy wiedzy](KNOWLEDGE.md), zasady z [`AGENTS.md`](../AGENTS.md). Ten plik mówi, w jakiej kolejności i po czym poznać, że krok jest skończony.
+Stan na 2026-12-27. Zakres autopilota: etapy 1–4. Kryteria etapów pochodzą z rozdziału 12 [bazy wiedzy](KNOWLEDGE.md), zasady z [`AGENTS.md`](../AGENTS.md). Fazy pracy z instrumentem i sprzętem są tylko tam. Ten plik mówi, w jakiej kolejności i po czym poznać, że krok jest skończony.
 
 ## Ustalenia
 
 | Temat | Decyzja |
 |---|---|
-| Zakres | Etapy 1–4. Etapy 5–7 po teście na prawdziwym pianinie |
+| Zakres | Etapy 1–4. Etapy 5–7 po fazach 2 i 3, czyli testach na prawdziwych pianinach |
 | Git | Jedna gałąź na etap, małe commity, push gałęzi. Scala właściciel repo. Bez tagów, wydań i przepisywania historii `main` |
 | Budowanie | Rust lokalnie w WSL, `.exe` kompilowany skrośnie. Docker nie jest potrzebny do etapów 1–4 |
 | Nagrania | Później. Do tego czasu wyniki dotyczą tylko syntezy |
@@ -95,7 +95,7 @@ Gdy instrument wymaga przejścia zgrubnego, apka o tym mówi i nie prowadzi stro
 | Powtarzalność runów na instrumencie | Pianina |
 | Nastrojona oktawa F3–F4 | Pianina, klinów i klucza |
 
-Te punkty zostają oznaczone jako niesprawdzone. Do nagrań powstanie krótka instrukcja: A0, C2, A2, A3, A4, A5, A6, C8 po trzy uderzenia, WAV bez redukcji szumów.
+Te punkty zostają oznaczone jako niesprawdzone. Jak nagrywać: protokół w 12.1 bazy wiedzy.
 
 ## Praca bez nadzoru
 
@@ -112,4 +112,4 @@ Resztę rozstrzygam sam i zapisuję w ADR lub w treści commita.
 
 ## Później
 
-Etap 0 (wybór mikrofonu) i test na pianinie, potem etapy 5–7. Kolejność może się zmienić po pierwszych nagraniach.
+Fazy 0–3 z rozdziału 12 bazy wiedzy, potem etapy 5–7. Kolejność może się zmienić po pierwszych nagraniach.

@@ -30,7 +30,7 @@ Cel dokładności: p95 błędu poniżej 0,3 centa na dźwiękach syntetycznych p
 
 | Plik | Zawartość |
 |---|---|
-| [`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md) | Teoria, algorytmy, architektura, sprzęt, etapy i źródła |
+| [`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md) | Teoria, algorytmy, architektura, sprzęt, fazy testów i źródła |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Plan implementacji etapów 1–4 |
 | [`AGENTS.md`](AGENTS.md) | Zasady pracy z kodem, testy, commity |
 | `crates/` | Kod: pomiar (`core`), syntezator testowy (`synth`), zapis (`store`), wiersz poleceń (`cli`), okno (`app`) |
@@ -100,18 +100,17 @@ Prototyp odgrywa krótką sekwencję syntetycznych dźwięków i zatrzymuje obra
 
 ## Plan
 
-| Etap | Zakres |
+| Faza | Pytanie |
 |---|---|
-| 0. Sonda | Nagrania testowe i wybór mikrofonu |
-| 1. Rdzeń | Pomiar, syntezator testowy, CLI, CI |
-| 2. Oczy | Widmo, wodospad, mapa klawiszy, igła |
-| 3. Diagnoza | Prowadzone 88 klawiszy, raport, SQLite |
-| 4. Strojenie | Krzywa docelowa, karta akcji, zoom chóru, strażnik złego kołka |
-| 5. Runy | Porównania, przejście zgrubne, Grafana |
-| 6. Sprzęt | Lepszy mikrofon, przetworniki przy strunach |
-| 7. Dodatki | Temperacje historyczne, wersja web lub Android, czujnik klimatu |
+| 0. Przygotowanie | Czy nagrania są czyste i powtarzalne? |
+| 1. Syntezator | Czy program liczy poprawnie? |
+| 2. Nastrojone pianino | Czy pomiar działa na prawdziwych strunach? |
+| 3. Moje pianino | W jakim jest stanie? |
+| 4. Pomiar na żywo | Czy to samo działa na żywo? |
+| 5. Pierwsze strojenie | Czy da się tym stroić? |
+| 6. Setup profesjonalny | Co daje lepszy sprzęt? |
 
-Kryteria ukończenia etapów są w [rozdziale 12 bazy wiedzy](docs/KNOWLEDGE.md#12-etapy). Podział na kroki: [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Fazy, protokół nagrań i progi są w [rozdziale 12 bazy wiedzy](docs/KNOWLEDGE.md#12-fazy-i-etapy). Plan prac nad kodem: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Bezpieczeństwo
 
