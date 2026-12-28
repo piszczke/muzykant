@@ -55,6 +55,13 @@ cargo run --release -p muzykant-cli -- analyze zestaw.wav --set full  # 88 klawi
 cargo run --release -p muzykant-cli -- bench                         # dokładność i czas
 ```
 
+Nagranie całego pianina zapiszesz jako run z raportem:
+
+```bash
+cargo run --release -p muzykant-cli -- import pianino.wav --db ~/muzykant --piano "Moje pianino"
+cargo run --release -p muzykant-cli -- report --db ~/muzykant
+```
+
 `--strings` to liczba strun, które brzmią, czyli nie są stłumione klinem.
 
 ### Okno miernika

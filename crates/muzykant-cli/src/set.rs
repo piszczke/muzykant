@@ -18,13 +18,12 @@ pub enum Set {
 
 const SHORT: [u8; 10] = [1, 4, 16, 25, 37, 49, 61, 73, 82, 88];
 
-fn plan(set: Set, args: &Args) -> Plan {
+pub fn plan(set: Set, a4_hz: f64, map: StringMap, single_strings: bool) -> Plan {
     let (keys, strikes_per_key) = match set {
         Set::Short => (SHORT.iter().filter_map(|k| KeyIndex::new(*k)).collect(), 3),
         Set::Full => (KeyIndex::all().collect(), 1),
     };
-    let (a4_hz, map) = (args.a4, StringMap::default());
-    Plan { keys, strikes_per_key, a4_hz, map, single_strings: args.strings == Some(1) }
+    Plan { keys, strikes_per_key, a4_hz, map, single_strings }
 }
 
 #[derive(Debug, Serialize)]
@@ -133,7 +132,7 @@ pub fn measure(set: Set, args: &Args) -> anyhow::Result<Report> {
     }
     let r = muzykant_store::wav::read(args.input.as_ref())
         .with_context(|| format!("nie mogę wczytać {}", args.input))?;
-    let plan = plan(set, args);
+    let plan = plan(set, args.a4, StringMap::default(), args.strings == Some(1));
     let fs = f64::from(r.sample_rate);
     // Two channels are independent work.
     let (main, other) = std::thread::scope(|s| {

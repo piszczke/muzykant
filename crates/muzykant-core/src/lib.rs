@@ -1,6 +1,7 @@
 //! Piano tuning core. Pure functions over samples: no I/O, clocks, threads or GUI.
 
 pub mod curve;
+pub mod diagnosis;
 pub mod display;
 pub mod inharmonicity;
 pub mod measure;

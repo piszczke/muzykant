@@ -412,7 +412,15 @@ muzykant-cli analyze plik.wav --set full                # 88 klawiszy
 muzykant-cli analyze plik.wav --set full --strings 1    # syntezator
 ```
 
-Wynik: poziom szumu, a dla każdego klawisza wysokość, rozrzut uderzeń, rozjazd chóru, liczba partiali i różnica między kanałami. Na końcu wspólne przesunięcie (w fazie 1 to stała kalibracji) i klawisze bez odczytu. Klawisze graj po kolei od dołu; pominięte lub nieczytelne uderzenie nie przesuwa reszty.
+Nagranie całego pianina można od razu zapisać jako run i dostać raport (faza 3):
+
+```bash
+muzykant-cli import plik.wav --db ~/muzykant --piano "Moje pianino"
+muzykant-cli report --db ~/muzykant            # ostatni run
+muzykant-cli replay --db ~/muzykant            # ponowny pomiar nowszym algorytmem, baza bez zmian
+```
+
+Wynik `analyze`: poziom szumu, a dla każdego klawisza wysokość, rozrzut uderzeń, rozjazd chóru, liczba partiali i różnica między kanałami. Na końcu wspólne przesunięcie (w fazie 1 to stała kalibracji) i klawisze bez odczytu. Klawisze graj po kolei od dołu; pominięte lub nieczytelne uderzenie nie przesuwa reszty.
 
 **Ustawienia Zoom H1n**
 
