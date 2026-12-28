@@ -221,3 +221,29 @@ fn after_the_tone_is_gone_there_is_no_reading() {
         }
     }
 }
+
+/// Found while preparing the synthesizer test: with a line input the noise is so low that
+/// the coarse search saturated, and the cleaner the recording, the fewer keys were read.
+#[test]
+fn very_clean_recordings_are_read_on_every_key() {
+    for snr in [45.0, 60.0, 80.0] {
+        for inharmonic in [false, true] {
+            every_key(1, 88, |k| {
+                let f1 = shift_cents(equal_tempered_hz(k, 440.0), 3.0);
+                let b = if inharmonic { typical_b(k) } else { 0.0 };
+                let env = Environment {
+                    snr_db: Some(snr),
+                    mic_low_cut_hz: 60.0,
+                    seed: u64::from(k),
+                    ..Default::default()
+                };
+                let x = render(&[Note::single(k, f1, b)], 1.3, &env);
+                let request = Request::new(KeyIndex::new(k).unwrap(), 440.0, 1);
+                match Analyzer::default().measure(&x[4800..], FS, &request) {
+                    Ok(m) if cents_between(m.f1_hz, f1).abs() < 0.1 => None,
+                    other => Some(format!("{snr} dB: {:?}", other.map(|m| m.f1_hz))),
+                }
+            });
+        }
+    }
+}

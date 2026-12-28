@@ -22,6 +22,8 @@ const MAX_PARTIAL_HZ: f64 = 12_000.0;
 /// ln(4) = 12 dB over the floor: rarely reached by noise alone.
 const PARTIAL_LN_SNR: f64 = 1.386;
 
+const COARSE_RANGE_NEPERS: f64 = 6.0;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Request {
     pub key: KeyIndex,
@@ -271,6 +273,10 @@ fn coarse_search(s: &Spectrum, req: &Request) -> (f64, f64) {
     let typical = req.known_b.unwrap_or_else(|| typical_b(req.key));
     let search_b = req.known_b.is_none() && *partial_range(req.key).end() > 1;
     let b_steps = if search_b { 15 } else { 1 };
+    // Scores count from the noise or from 52 dB below the loudest partial, whichever is
+    // higher. Counting from the noise alone, a clean recording saturates and has no peak.
+    let lowest = shift_cents(req.expected_hz, -SEARCH_CENTS);
+    let quietest = s.loudest_in(lowest, MAX_PARTIAL_HZ) - COARSE_RANGE_NEPERS;
     let mut best = (f64::NEG_INFINITY, req.expected_hz, typical);
     for j in 0..b_steps {
         let b = if b_steps == 1 {
@@ -283,7 +289,9 @@ fn coarse_search(s: &Spectrum, req: &Request) -> (f64, f64) {
             let score: f64 = partial_range(req.key)
                 .map(|n| partial_from_first(f1, b, n))
                 .take_while(|hz| *hz < MAX_PARTIAL_HZ)
-                .map(|hz| (s.ln_at(hz) - s.floor_at(hz)).clamp(0.0, 6.0))
+                .map(|hz| {
+                    (s.ln_at(hz) - s.floor_at(hz).max(quietest)).clamp(0.0, COARSE_RANGE_NEPERS)
+                })
                 .sum();
             if score > best.0 {
                 best = (score, partial_hz(f1, 0.0, 1) / (1.0 + b).sqrt(), b);

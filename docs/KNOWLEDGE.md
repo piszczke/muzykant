@@ -161,6 +161,8 @@ Wniosek: jeśli mikrofon da ok. 20 dB odstępu od szumu, nie on będzie wąskim 
 
 Dwie pułapki, które wyszły w symulacji: zgrubne szukanie na długim oknie gubi szczyty w wiolinie (szczyt węższy niż krok siatki), a powyżej C6 drugi partial tylko przeszkadza.
 
+Trzecia wyszła przy przygotowaniu fazy 1 (`dsp_version` 2): ocena w zgrubnym szukaniu nie może się nasycać. Obcięta na 52 dB nad szumem robiła płaski szczyt i przy czystym nagraniu (SNR od ok. 35 dB, np. po kablu) coraz więcej klawiszy nie dawało odczytu. Teraz liczy się względem najgłośniejszego partiala. Bramka ma SNR 20 dB i tego nie widziała, więc czyste nagrania mają osobny test. **[sym]**
+
 ### 4.3 Lekcje z prawdziwego pianina
 
 Otwarty stroik `pianito` (Rust, terminal, MIT) opisał test na starym pianinie z mikrofonem laptopa. Każdy punkt to przypadek testowy dla nas:
