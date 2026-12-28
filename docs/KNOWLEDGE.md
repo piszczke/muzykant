@@ -282,7 +282,7 @@ Wątek audio tylko kopiuje próbki do bufora. DSP publikuje gotowe wiersze i zda
 | GUI | `eframe`/`egui` 0.38.1, `egui_plot` 0.39.0, testy `egui_kittest` 0.38.1 |
 | Audio | `cpal` 0.18.2, `wasapi` 0.28.0, bufor `rtrb` 0.4.1, WAV `hound` 3.5.1 |
 | DSP | `realfft` 3.5.1, `rustfft` 6.4.1 |
-| Dane | `rusqlite` 0.44.0, `rusqlite_migration` 2.9.0, `serde` 1.0 |
+| Dane | `rusqlite` 0.43 (tej wersji wymaga `rusqlite_migration` 2.9.0; 0.44 się z nią nie zbuduje), `serde` 1.0 |
 | Obserwowalność | `tracing` 0.1, `opentelemetry` i `opentelemetry-otlp` 0.33.1 |
 | Testy | `proptest` 1.12.0, `criterion` 0.8.2, `insta` 1.49.0, `cargo-nextest` |
 | Czujniki | `serialport` 4.10.1 |

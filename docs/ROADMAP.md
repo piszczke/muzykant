@@ -1,6 +1,6 @@
 # Plan implementacji (kod)
 
-Stan na 2026-12-27. Zakres autopilota: etapy 1–4. Kryteria etapów pochodzą z rozdziału 12 [bazy wiedzy](KNOWLEDGE.md), zasady z [`AGENTS.md`](../AGENTS.md). Fazy pracy z instrumentem i sprzętem są tylko tam. Ten plik mówi, w jakiej kolejności i po czym poznać, że krok jest skończony.
+Stan na 2026-12-28. Zakres autopilota: etapy 1–4. Kryteria etapów pochodzą z rozdziału 12 [bazy wiedzy](KNOWLEDGE.md), zasady z [`AGENTS.md`](../AGENTS.md). Fazy pracy z instrumentem i sprzętem są tylko tam. Ten plik mówi, w jakiej kolejności i po czym poznać, że krok jest skończony.
 
 ## Ustalenia
 
