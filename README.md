@@ -42,6 +42,18 @@ Cel dokładności: p95 błędu poniżej 0,3 centa na dźwiękach syntetycznych p
 
 Układ i polecenia w `AGENTS.md` opisują stan docelowy; części z nich jeszcze nie ma.
 
+## Pobieranie
+
+Gotowe programy dla Windows będą w [wydaniach](https://github.com/piszczke/muzykant/releases): `muzykant.exe` (okno) i `muzykant-cli.exe` (wiersz poleceń). Niczego nie trzeba instalować.
+
+Pliki nie mają jeszcze podpisu cyfrowego, więc Windows może pokazać ostrzeżenie „System Windows ochronił ten komputer”. Zanim klikniesz „Więcej informacji” i „Uruchom mimo to”, sprawdź, czy suma pliku zgadza się z `SHA256SUMS.txt` z tego samego wydania:
+
+```powershell
+Get-FileHash .\muzykant.exe -Algorithm SHA256
+```
+
+Nazwę, wersję i autora pokazuje Eksplorator: prawy przycisk, Właściwości, Szczegóły. Wersja z dopiskiem, na przykład `0.1.0+57db008`, to build próbny, a nie wydanie.
+
 ## Uruchomienie
 
 ### Pomiar nagrania

@@ -10,9 +10,11 @@ use muzykant_app::{
 };
 use muzykant_core::KeyIndex;
 
+const VERSION: &str = env!("MUZYKANT_VERSION");
+
 /// Stroik do pianina.
 #[derive(Parser)]
-#[command(version, about)]
+#[command(version = VERSION, about)]
 struct Args {
     /// `mic`, `synth` (pianino próbne) albo ścieżka do pliku WAV.
     #[arg(long, default_value = "mic")]
@@ -40,7 +42,11 @@ fn main() -> anyhow::Result<()> {
         show_frame_time: args.frame_time,
         folder: args.db.unwrap_or_else(keeper::default_folder),
     };
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png"))
+        .context("uszkodzona ikona")?;
     let viewport = egui::ViewportBuilder::default()
+        .with_title(format!("muzykant {VERSION}"))
+        .with_icon(icon)
         .with_inner_size([1368.0, 912.0])
         .with_min_inner_size([900.0, 640.0]);
     let native = eframe::NativeOptions { viewport, ..Default::default() };

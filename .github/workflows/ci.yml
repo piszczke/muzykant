@@ -4,12 +4,18 @@ on:
   push:
     branches: [main, "feat/**", "fix/**"]
   pull_request:
+  # Release runs the same checks, but its programs carry a clean version number.
+  workflow_call:
+    inputs:
+      build:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -29,6 +35,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: nextest,cargo-deny
+      - run: python3 -m unittest discover -s tools
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo nextest run --workspace --release --locked
@@ -47,10 +54,25 @@ jobs:
           git checkout --detach FETCH_HEAD
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+      - name: Name this build
+        shell: bash
+        env:
+          BUILD: ${{ inputs.build }}
+        run: echo "MUZYKANT_BUILD=${BUILD:-${GITHUB_SHA::7}}" >> "$GITHUB_ENV"
       - run: cargo build --release --workspace --locked
         env:
           # One file that runs on a clean Windows, without the Visual C++ runtime.
           RUSTFLAGS: -C target-feature=+crt-static
+      - name: Windows must know what these files are
+        shell: pwsh
+        run: |
+          foreach ($name in 'muzykant', 'muzykant-cli') {
+            $file = Get-Item "target/release/$name.exe"
+            $info = $file.VersionInfo
+            $info | Format-List ProductName, FileDescription, CompanyName, LegalCopyright, FileVersion, ProductVersion
+            if ($info.ProductName -ne 'muzykant' -or $info.OriginalFilename -ne $file.Name) { throw "$name has no description" }
+            if (-not $info.ProductVersion.StartsWith($info.FileVersion.Substring(0, 3))) { throw "$name has a wrong version" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: muzykant-windows

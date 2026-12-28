@@ -33,6 +33,8 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["float_roundtrip"] }
 tempfile = "3"
 thiserror = "2.0"
+# Build time only: icon and version information of the Windows programs.
+winresource = "0.1"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
