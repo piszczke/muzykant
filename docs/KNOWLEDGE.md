@@ -163,6 +163,8 @@ Dwie pułapki, które wyszły w symulacji: zgrubne szukanie na długim oknie gub
 
 Trzecia wyszła przy przygotowaniu fazy 1 (`dsp_version` 2): ocena w zgrubnym szukaniu nie może się nasycać. Obcięta na 52 dB nad szumem robiła płaski szczyt i przy czystym nagraniu (SNR od ok. 35 dB, np. po kablu) coraz więcej klawiszy nie dawało odczytu. Teraz liczy się względem najgłośniejszego partiala. Bramka ma SNR 20 dB i tego nie widziała, więc czyste nagrania mają osobny test. **[sym]**
 
+Czwarta dotyczy chóru (`dsp_version` 3): po rozdzieleniu strun nie wolno liczyć wysokości tylko z tych partiali, w których widać je osobno, bo to często same wysokie i podstawa wychodzi z ekstrapolacji. Struny ustawiamy względem wysokości zmierzonej wprost. Na 592 uderzeniach chóru z rozjazdem kilku centów odrzuceń było 90, jest 1, a największy błąd poza zakres strun spadł z 19 do 3 centów. **[sym]** Odczyt całego chóru rozjechanego o kilka centów i tak ma niepewność ok. 3–4 centów (p95 od środkowej struny), więc cel ±1 cent wymaga klinów.
+
 ### 4.3 Lekcje z prawdziwego pianina
 
 Otwarty stroik `pianito` (Rust, terminal, MIT) opisał test na starym pianinie z mikrofonem laptopa. Każdy punkt to przypadek testowy dla nas:

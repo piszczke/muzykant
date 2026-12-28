@@ -5,7 +5,7 @@ use muzykant_core::{
     Analyzer, KeyIndex, Measurement, Meter, MeterEvent, Rejection, Request, cents_between,
     shift_cents,
 };
-use muzykant_synth::{Environment, Note, Rng, equal_tempered_hz, render, typical_b};
+use muzykant_synth::{Environment, Note, Rng, VirtualPiano, equal_tempered_hz, render, typical_b};
 
 const FS: f64 = 48e3;
 
@@ -246,4 +246,38 @@ fn very_clean_recordings_are_read_on_every_key() {
             });
         }
     }
+}
+
+/// Strings a few cents apart used to be either rejected (one in seven) or placed by
+/// extrapolating from high partials, once 19 cents away from every string.
+#[test]
+fn slightly_spread_choruses_are_read_near_their_strings() {
+    let rejected = std::sync::atomic::AtomicUsize::new(0);
+    let worst = std::sync::Mutex::new(0.0f64);
+    for seed in 100..108 {
+        every_key(15, 88, |k| {
+            let mut piano = VirtualPiano::out_of_tune(seed, 440.0);
+            piano.snr_db = if seed % 2 == 0 { 35.0 } else { 20.0 };
+            let x = piano.strike(k, [true; 3], 2.4, 48_000);
+            let strings = piano.strings_hz(k);
+            let lo = strings.iter().copied().fold(f64::INFINITY, f64::min);
+            let hi = strings.iter().copied().fold(0.0, f64::max);
+            let request = Request::new(KeyIndex::new(k).unwrap(), 440.0, strings.len() as u8);
+            match Analyzer::default().measure(&x[12_000..], FS, &request) {
+                Ok(m) => {
+                    let outside = cents_between(lo, m.f1_hz).max(cents_between(m.f1_hz, hi));
+                    let mut worst = worst.lock().unwrap();
+                    *worst = worst.max(outside);
+                    (outside > 3.5).then(|| format!("seed {seed}: {outside:.1} c outside"))
+                }
+                Err(_) => {
+                    rejected.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    None
+                }
+            }
+        });
+    }
+    let rejected = rejected.into_inner();
+    println!("rejected {rejected}/592, worst {:.2} c outside", worst.into_inner().unwrap());
+    assert!(rejected <= 10, "{rejected} of 592 rejected");
 }

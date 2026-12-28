@@ -15,4 +15,4 @@ pub use stream::{Meter, MeterEvent};
 pub use units::{KeyIndex, StringIndex, StringMap, cents_between, shift_cents};
 
 /// Bumped whenever the same samples can give a different result.
-pub const DSP_VERSION: u32 = 2;
+pub const DSP_VERSION: u32 = 3;

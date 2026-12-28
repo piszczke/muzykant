@@ -416,6 +416,21 @@ fn split_strings(s: &Spectrum, guess: &Fit, req: &Request) -> Split {
         let Some(refit) = fit(&centre, guess.b) else {
             continue;
         };
+        let mut widths: Vec<f64> =
+            full.iter().map(|(_, p)| cents_between(p[count - 1].hz, p[0].hz)).collect();
+        widths.sort_by(f64::total_cmp);
+        // Median: in a single partial noise can pass for a string.
+        let width = widths[widths.len() / 2];
+        // The refit sees only partials where the strings are apart. When those are just high
+        // ones it has to extrapolate, while the first fit has the low partials too. Wide
+        // apart strings are the opposite case: there the first fit follows the loudest one.
+        let blurred = Fit { sigma_cents: guess.sigma_cents.hypot(width / 4.0), ..*guess };
+        let agrees = cents_between(refit.f1_hz(), guess.f1_hz()).abs() < width + 1.0;
+        let refit = if agrees && refit.sigma_cents < blurred.sigma_cents.max(1.5) {
+            refit
+        } else {
+            blurred
+        };
         // Position of each string relative to the centre, compared across partials.
         let mut pitches = Vec::with_capacity(count);
         let mut agree = true;
