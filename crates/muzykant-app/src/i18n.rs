@@ -1,8 +1,9 @@
 //! All Polish text and the only place where keys get names.
 
 use muzykant_core::{
-    KeyIndex, Rejection,
+    KeyIndex, Rejection, StringIndex,
     diagnosis::{Advice, Suspicion},
+    tuning::StopReason,
 };
 
 pub const APP: &str = "muzykant";
@@ -192,6 +193,85 @@ pub fn measured_keys(n: usize) -> String {
 
 pub fn from_key(what: &str, key: u8) -> String {
     KeyIndex::new(key).map_or_else(|| what.into(), |k| format!("{what} ({})", key_name(k)))
+}
+
+pub const TUNING: &str = "Strojenie";
+pub const TUNING_NEEDS_DIAGNOSIS: &str = "Najpierw zrób diagnozę tego pianina i kliknij „Podsumuj”. Bez niej nie ma krzywej, do której można stroić.";
+pub const CHECKLIST_TITLE: &str = "Zanim ruszysz kołek";
+pub const CHECKLIST_HELP: &str = "Zaznacz wszystko, co się zgadza. Progi bezpieczeństwa sprawdzono dotąd tylko na pianinie próbnym, więc kręć po trochu i słuchaj.";
+pub const CHECKLIST: [&str; 5] = [
+    "Mam na sobie okulary ochronne. Pękająca struna potrafi uderzyć.",
+    "Klucz pasuje do kołków i wchodzi do końca.",
+    "Mam kliny do wyciszania strun.",
+    "Struny nie mają rdzy ani pęknięć. Jeśli mają, dzwonię do stroiciela.",
+    "Wiem, że w prawo znaczy wyżej, a ruch klucza jest ledwo widoczny.",
+];
+pub const START_TUNING: &str = "Zaczynam stroić";
+pub const MUTES_READY: &str = "Kliny i klucz gotowe (spacja)";
+pub const PIN_CHECKED: &str = "Sprawdzone, uderzę od nowa (spacja)";
+pub const STOP: &str = "STOP";
+pub const TIGHTEN: &str = "Naciągnij";
+pub const LOOSEN: &str = "Poluzuj";
+pub const STRIKE_ONLY: &str = "Uderz, nie kręć";
+pub const THEN_STRIKE: &str = "Potem uderz klawisz.";
+pub const SET_MUTES: &str = "Ustaw kliny";
+pub const PUT_LEVER: &str = "Załóż klucz";
+pub const SKIP_STRING: &str = "Pomiń strunę";
+pub const END_TUNING: &str = "Zakończ";
+pub const TUNING_DONE: &str = "Wszystkie struny gotowe";
+pub const TUNING_DONE_HELP: &str =
+    "Wyjmij kliny i zrób nową diagnozę. Dopiero ona pokaże, czy strój się trzyma.";
+pub const TO_CURVE: &str = "Cel: krzywa tego pianina.";
+pub const TO_UNISON: &str = "Cel: unison ze struną nastrojoną przed chwilą.";
+pub const TEST_STRIKE: &str = "Próbne: uderz";
+pub const TEST_TURN: &str = "Próbne: obróć kołek";
+
+pub fn string_name(string: StringIndex, of: u8) -> &'static str {
+    match (string.get(), of) {
+        (_, 1) => "jedyna struna",
+        (1, _) => "struna lewa",
+        (2, 3) => "struna środkowa",
+        _ => "struna prawa",
+    }
+}
+
+pub fn card_title(key: KeyIndex, string: StringIndex, of: u8) -> String {
+    format!("{}, {}", key_name(key), string_name(string, of))
+}
+
+pub fn mutes(strings: &[StringIndex], of: u8) -> String {
+    let names: Vec<_> =
+        strings.iter().map(|s| string_name(*s, of).trim_start_matches("struna ")).collect();
+    if names.is_empty() { "Bez klinów.".into() } else { format!("Wycisz: {}.", names.join(" i ")) }
+}
+
+pub fn step(step_cents: f64, left_cents: f64) -> String {
+    let step = number(step_cents, 1);
+    if left_cents - step_cents < 0.05 {
+        format!("o {step} centa")
+    } else {
+        format!("o {step} centa, do celu {}", number(left_cents, 1))
+    }
+}
+
+pub fn strings_done(done: usize, total: usize) -> String {
+    format!("Struny: {done} z {total}")
+}
+
+pub fn stop_reason(reason: StopReason) -> &'static str {
+    match reason {
+        StopReason::NoResponse => {
+            "Struna nie reaguje. Klucz jest pewnie na innym kołku. Zdejmij go i sprawdź."
+        }
+        StopReason::WrongWay => "Struna idzie w złą stronę. Sprawdź kołek i kierunek.",
+        StopReason::TooHigh => "Struna jest za wysoko. Nie naciągaj dalej, sprawdź kołek.",
+        StopReason::Blind => {
+            "Nie słyszę struny, więc nie wiem, co się z nią dzieje. Sprawdź kliny."
+        }
+        StopReason::TooLow => {
+            "Struna jest dużo za nisko na strojenie dokładne. Pomiń ją albo zapytaj stroiciela."
+        }
+    }
 }
 
 #[cfg(test)]

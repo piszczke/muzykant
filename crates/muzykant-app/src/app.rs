@@ -4,11 +4,16 @@ use crate::{
     input::{self, Input, Source},
     keeper::{Command, Keeper, Reply},
     session::Session,
-    state::{Intent, Screen, State},
+    state::{Form, Intent, Screen, State},
     theme, view,
+    work::Work,
 };
 use eframe::egui;
-use muzykant_core::{KeyIndex, Measurement, TargetCurve};
+use muzykant_core::{
+    KeyIndex, Measurement, StringIndex, TargetCurve,
+    diagnosis::Advice,
+    tuning::{Op, Order},
+};
 use muzykant_store::Piano;
 use std::{path::PathBuf, sync::atomic::Ordering};
 
@@ -71,8 +76,15 @@ impl App {
         let Some((input, engine)) = &self.running else { return };
         engine.set_task(self.state.task());
         if let Some(synth) = &input.synth {
-            let n = usize::from(self.state.sounding);
-            input::lock(synth).play(self.state.key, std::array::from_fn(|i| i < n));
+            let mut synth = input::lock(synth);
+            synth.hold = self.state.screen == Screen::Tune;
+            if let Some(task) = self.state.tuned().and_then(Work::task) {
+                let string = usize::from(task.string.get()) - 1;
+                synth.play(task.key, std::array::from_fn(|i| i == string));
+            } else {
+                let n = usize::from(self.state.sounding);
+                synth.play(self.state.key, std::array::from_fn(|i| i < n));
+            }
         }
     }
 
@@ -82,11 +94,21 @@ impl App {
                 if let (Screen::Guide, Some(s)) = (self.state.screen, &mut self.state.session) {
                     s.go_to(key);
                 }
-                self.state.select_key(key);
+                if let (Screen::Tune, Some(w)) = (self.state.screen, &mut self.state.work) {
+                    w.go_to(key);
+                    self.follow_work();
+                } else {
+                    self.state.select_key(key);
+                }
             }
             Intent::SetSounding(n) => self.state.set_sounding(n),
             Intent::SelectSource(source) => return self.start(ctx, source),
-            Intent::Show(screen) => self.state.screen = screen,
+            Intent::Show(screen) => {
+                self.state.screen = screen;
+                self.state.notice = None;
+                // The number of sounding strings was set for tuning.
+                self.state.select_key(self.state.key);
+            }
             Intent::Begin => {
                 let form = &self.state.form;
                 let command = Command::Begin {
@@ -122,8 +144,95 @@ impl App {
                     self.keep(command);
                 }
             }
+            Intent::PrepareTuning => match self.state.form.id {
+                Some(piano) => self.keep(Command::Prepare { piano }),
+                None => self.state.notice = Some(i18n::TUNING_NEEDS_DIAGNOSIS.into()),
+            },
+            Intent::StartTuning => {
+                let piano = self.state.pianos.iter().find(|p| Some(p.id) == self.state.form.id);
+                if let (Some(piano), Some(d)) = (piano, &self.state.summary) {
+                    let command = Command::Tune {
+                        piano: Box::new(piano.clone()),
+                        curve: Box::new(d.curve.clone()),
+                        device: self.state.source.label(),
+                    };
+                    self.keep(command);
+                }
+            }
+            Intent::Confirm => {
+                if let Some(w) = &mut self.state.work {
+                    w.confirm();
+                }
+                self.retarget();
+                return self.with_synth(|s, _| s.strike());
+            }
+            Intent::SkipString => {
+                if let Some(w) = &mut self.state.work {
+                    w.skip();
+                }
+                self.follow_work();
+            }
+            Intent::EndTuning => {
+                if let Some(w) = self.state.work.take() {
+                    self.keep(Command::EndTuning { run: w.run });
+                }
+                self.state.screen = Screen::Meter;
+                self.state.select_key(self.state.key);
+            }
+            Intent::TestStrike => self.with_synth(|s, _| s.strike()),
+            Intent::TestTurn => self.with_synth(|s, w| {
+                if let (Some(task), Some(Order::Turn { op, step_cents, .. })) =
+                    (w.task(), w.order())
+                {
+                    // A hand never does exactly what it is asked.
+                    let cents = 0.93 * if op == Op::Tighten { step_cents } else { -step_cents };
+                    s.turn(task.key, usize::from(task.string.get()) - 1, cents);
+                }
+            }),
         }
         self.retarget();
+    }
+
+    fn with_synth(&self, act: impl FnOnce(&mut input::SynthControl, &Work)) {
+        let synth = self.running.as_ref().and_then(|(input, _)| input.synth.as_ref());
+        if let (Some(synth), Some(work)) = (synth, &self.state.work) {
+            act(&mut input::lock(synth), work);
+        }
+    }
+
+    /// Shows the string the work asks for; it always sounds alone.
+    fn follow_work(&mut self) {
+        if let Some(key) = self.state.work.as_ref().and_then(Work::task).map(|t| t.key) {
+            self.state.select_key(key);
+            self.state.set_sounding(1);
+        }
+        self.retarget();
+    }
+
+    /// While tuning, every strike goes to the guard. Finished strings are saved.
+    fn on_tuning_event(&mut self, event: Event, sample_rate: u32) {
+        let strike = match &event {
+            Event::Settled { task, result, audio } if *task == self.state.task() => {
+                Some((result.clone().ok(), audio.clone()))
+            }
+            _ => None,
+        };
+        let onset = matches!(event, Event::Onset);
+        self.state.apply_event(event);
+        let Some(w) = &mut self.state.work else { return };
+        if onset {
+            w.on_onset();
+        }
+        let Some((reading, audio)) = strike else { return };
+        let Some(action) = w.on_strike(reading.as_ref().map(|m| m.f1_hz)) else { return };
+        let run = w.run;
+        self.keep(Command::Action { run, action });
+        if let (None, Some(m)) = (action.stopped, reading) {
+            self.state.notice = None;
+            let (string, measurement) = (Some(action.string), Box::new(m));
+            self.keep(Command::Strike { run, string, measurement, sample_rate, audio });
+            self.follow_work();
+        }
     }
 
     fn keep(&mut self, command: Command) {
@@ -143,6 +252,9 @@ impl App {
 
     /// During a guided pass a settled reading is saved at once and the next key comes up.
     fn on_event(&mut self, event: Event, sample_rate: u32) {
+        if self.state.tuned().is_some() {
+            return self.on_tuning_event(event, sample_rate);
+        }
         let reading = match &event {
             Event::Settled { task, result: Ok(m), audio }
                 if self.state.screen == Screen::Guide && *task == self.state.task() =>
@@ -159,7 +271,7 @@ impl App {
             self.state.notice = None;
             self.state.last_saved =
                 Some((key, self.state.curve.offset_cents(key, measurement.f1_hz)));
-            self.keep(Command::Strike { run, measurement, sample_rate, audio });
+            self.keep(Command::Strike { run, string: None, measurement, sample_rate, audio });
             self.follow_session();
         }
     }
@@ -181,6 +293,7 @@ impl App {
             state.offsets[m.key.slot()] = Some(state.curve.offset_cents(m.key, m.f1_hz));
         }
         let done: Vec<_> = readings.iter().map(|m| m.key).collect();
+        state.form = Form::edit(&piano);
         state.session = Some(Session::new(piano, run, &done, skipped));
         state.last_saved = None;
         state.screen = Screen::Guide;
@@ -191,13 +304,44 @@ impl App {
         self.follow_session();
     }
 
+    fn start_tuning(
+        &mut self,
+        ctx: &egui::Context,
+        piano: Piano,
+        run: i64,
+        curve: TargetCurve,
+        done: &[(KeyIndex, StringIndex, f64)],
+    ) {
+        let state = &mut self.state;
+        let new_pitch = state.curve.a4_hz != curve.a4_hz;
+        state.map = piano.profile.map.clone();
+        state.curve = curve.clone();
+        state.offsets = [None; KeyIndex::COUNT];
+        for (key, _, hz) in done {
+            state.offsets[key.slot()] = Some(curve.offset_cents(*key, *hz));
+        }
+        state.work = Some(Work::new(piano, run, curve, done));
+        state.screen = Screen::Tune;
+        if new_pitch {
+            self.start(ctx, self.state.source.clone());
+        }
+        self.follow_work();
+    }
+
     fn on_reply(&mut self, ctx: &egui::Context, reply: Reply) {
         match reply {
             Reply::Pianos(p) => self.state.pianos = p,
             Reply::Begun { piano, run, readings, skipped } => {
                 self.begin(ctx, *piano, run, &readings, &skipped);
             }
-            Reply::NotSaved { key, reason } => {
+            Reply::NotSaved { key, string: Some(string), reason } => {
+                self.state.notice = Some(i18n::not_saved(key, &reason));
+                if let Some(w) = &mut self.state.work {
+                    w.reopen(key, string);
+                }
+                self.follow_work();
+            }
+            Reply::NotSaved { key, string: None, reason } => {
                 if let Some(s) = &mut self.state.session {
                     s.reopen(key);
                 }
@@ -216,6 +360,21 @@ impl App {
                 self.state.screen = Screen::Summary;
                 self.state.select_key(self.state.key);
                 self.retarget();
+            }
+            Reply::Prepared { piano, diagnosis } => {
+                self.state.form = Form::edit(&piano);
+                self.state.checks = Default::default();
+                self.state.notice = None;
+                self.state.screen = match diagnosis.advice {
+                    Advice::FineTuning => Screen::Checklist,
+                    // The summary says why not.
+                    Advice::PitchRaiseFirst | Advice::CallTechnician => Screen::Summary,
+                };
+                self.state.summary = Some(diagnosis);
+            }
+            Reply::NotDiagnosed => self.state.notice = Some(i18n::TUNING_NEEDS_DIAGNOSIS.into()),
+            Reply::Tuning { piano, run, curve, done } => {
+                self.start_tuning(ctx, *piano, run, *curve, &done);
             }
             Reply::NothingToShow => self.state.notice = Some(i18n::NOTHING_MEASURED.into()),
             Reply::Failed(reason) => self.state.notice = Some(i18n::store_failed(&reason)),

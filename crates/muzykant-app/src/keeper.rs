@@ -1,7 +1,9 @@
 //! The only thread that touches the database, so that a slow disk never stops the picture.
 
-use muzykant_core::{KeyIndex, Measurement, diagnosis::Diagnosis, diagnosis::diagnose};
-use muzykant_store::{Db, NewPiano, Piano, RunKind, StoreError};
+use muzykant_core::{
+    KeyIndex, Measurement, StringIndex, TargetCurve, diagnosis::Diagnosis, diagnosis::diagnose,
+};
+use muzykant_store::{Action, Db, NewPiano, Piano, RunKind, StoreError};
 use std::{
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, channel},
@@ -17,6 +19,8 @@ pub enum Command {
     },
     Strike {
         run: i64,
+        /// `None` when the whole chorus sounded.
+        string: Option<StringIndex>,
         measurement: Box<Measurement>,
         sample_rate: u32,
         audio: Vec<f32>,
@@ -33,6 +37,23 @@ pub enum Command {
         piano: Piano,
         run: i64,
     },
+    /// Looks up the last finished diagnosis.
+    Prepare {
+        piano: i64,
+    },
+    /// Starts or resumes tuning to this curve.
+    Tune {
+        piano: Box<Piano>,
+        curve: Box<TargetCurve>,
+        device: String,
+    },
+    Action {
+        run: i64,
+        action: Action,
+    },
+    EndTuning {
+        run: i64,
+    },
 }
 
 #[derive(Debug)]
@@ -46,9 +67,22 @@ pub enum Reply {
     },
     NotSaved {
         key: KeyIndex,
+        string: Option<StringIndex>,
         reason: String,
     },
     Finished(Box<Diagnosis>),
+    Prepared {
+        piano: Box<Piano>,
+        diagnosis: Box<Diagnosis>,
+    },
+    /// There is no finished diagnosis to tune from.
+    NotDiagnosed,
+    Tuning {
+        piano: Box<Piano>,
+        run: i64,
+        curve: Box<TargetCurve>,
+        done: Vec<(KeyIndex, StringIndex, f64)>,
+    },
     /// The run has no readings.
     NothingToShow,
     Failed(String),
@@ -133,18 +167,18 @@ fn obey(db: &mut Db, command: Command) -> Result<Option<Reply>, StoreError> {
             let (piano, skipped) = (Box::new(piano), db.skipped_keys(run)?);
             Some(Reply::Begun { piano, run, readings, skipped })
         }
-        Command::Strike { run, measurement, sample_rate, audio } => {
+        Command::Strike { run, string, measurement, sample_rate, audio } => {
             let key = measurement.key;
             // Measuring a key again replaces the old reading, but only once the new one is safe.
-            let old: Vec<i64> = strikes_of(db, run, key)?;
-            match db.add_strike(run, None, &measurement, sample_rate, &audio) {
+            let old: Vec<i64> = strikes_of(db, run, key, string)?;
+            match db.add_strike(run, string, &measurement, sample_rate, &audio) {
                 Ok(_) => {
                     for id in old {
                         db.discard_strike(id)?;
                     }
                     None
                 }
-                Err(e) => Some(Reply::NotSaved { key, reason: e.to_string() }),
+                Err(e) => Some(Reply::NotSaved { key, string, reason: e.to_string() }),
             }
         }
         Command::Skip { run, key } => {
@@ -152,7 +186,7 @@ fn obey(db: &mut Db, command: Command) -> Result<Option<Reply>, StoreError> {
             None
         }
         Command::TakeBack { run, key } => {
-            for id in strikes_of(db, run, key)? {
+            for id in strikes_of(db, run, key, None)? {
                 db.discard_strike(id)?;
             }
             db.unskip_key(run, key)?;
@@ -169,12 +203,71 @@ fn obey(db: &mut Db, command: Command) -> Result<Option<Reply>, StoreError> {
                 None => Some(Reply::NothingToShow),
             }
         }
+        Command::Prepare { piano } => {
+            let piano = db.pianos()?.into_iter().find(|p| p.id == piano);
+            let Some(piano) = piano else { return Ok(Some(Reply::NotDiagnosed)) };
+            Some(match last_diagnosis(db, &piano)? {
+                Some((_, d)) => Reply::Prepared { piano: Box::new(piano), diagnosis: Box::new(d) },
+                None => Reply::NotDiagnosed,
+            })
+        }
+        Command::Tune { piano, curve, device } => {
+            let diagnosis = last_diagnosis(db, &piano)?.map_or(0, |(run, _)| run);
+            let old = db.unfinished_run(piano.id, RunKind::Fine)?;
+            let old_curve = old.as_ref().map(|r| db.curve(r.id)).transpose()?.flatten();
+            let (run, curve) = match (old, old_curve) {
+                // A newer diagnosis has made the old curve out of date.
+                (Some(r), Some(c)) if r.id > diagnosis => (r.id, Box::new(c)),
+                (old, _) => {
+                    if let Some(r) = old {
+                        db.finish_run(r.id)?;
+                    }
+                    let a4_hz = piano.profile.a4_hz;
+                    let run = db.start_run(piano.id, RunKind::Fine, a4_hz, &device)?;
+                    db.save_curve(run, &curve)?;
+                    (run, curve)
+                }
+            };
+            let strikes = db.strikes(run)?.into_iter();
+            let done = strikes
+                .filter_map(|s| Some((s.measurement.key, s.string?, s.measurement.f1_hz)))
+                .collect();
+            Some(Reply::Tuning { piano, run, curve, done })
+        }
+        Command::Action { run, action } => {
+            db.add_action(run, &action)?;
+            None
+        }
+        Command::EndTuning { run } => {
+            db.finish_run(run)?;
+            None
+        }
     })
 }
 
-fn strikes_of(db: &Db, run: i64, key: KeyIndex) -> Result<Vec<i64>, StoreError> {
+/// Last finished diagnosis at the pitch of the profile.
+fn last_diagnosis(db: &Db, piano: &Piano) -> Result<Option<(i64, Diagnosis)>, StoreError> {
+    let runs = db.runs(piano.id)?.into_iter().rev();
+    let run = runs
+        .filter(|r| r.kind == RunKind::Diagnosis && r.a4_hz == piano.profile.a4_hz)
+        .find(|r| r.finished_at.is_some());
+    let Some(run) = run else { return Ok(None) };
+    let all: Vec<_> = db.strikes(run.id)?.into_iter().map(|s| s.measurement).collect();
+    Ok(diagnose(&all, &piano.profile.map, run.a4_hz).map(|d| (run.id, d)))
+}
+
+fn strikes_of(
+    db: &Db,
+    run: i64,
+    key: KeyIndex,
+    string: Option<StringIndex>,
+) -> Result<Vec<i64>, StoreError> {
     let all = db.strikes(run)?;
-    Ok(all.into_iter().filter(|s| s.measurement.key == key).map(|s| s.id).collect())
+    Ok(all
+        .into_iter()
+        .filter(|s| s.measurement.key == key && s.string == string)
+        .map(|s| s.id)
+        .collect())
 }
 
 /// Where data lives unless `--db` says otherwise.
@@ -224,7 +317,13 @@ mod tests {
             chorus: Chorus { sounding: 1, pitches_hz: Vec::new(), resolution_cents: 0.0 },
             dsp_version: DSP_VERSION,
         });
-        Command::Strike { run, measurement, sample_rate: 48_000, audio: vec![0.1; 100] }
+        Command::Strike {
+            run,
+            string: None,
+            measurement,
+            sample_rate: 48_000,
+            audio: vec![0.1; 100],
+        }
     }
 
     #[test]

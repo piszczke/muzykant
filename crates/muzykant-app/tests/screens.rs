@@ -10,6 +10,7 @@ use muzykant_app::{
     session::Session,
     state::{Form, Intent, Screen, State},
     theme, view,
+    work::Work,
 };
 use muzykant_core::{
     KeyIndex, Measurement, Meter, MeterEvent, Request, TargetCurve,
@@ -224,4 +225,66 @@ fn summary_gives_advice_and_reasons() {
     s.screen = Screen::Summary;
     s.summary = diagnose(&readings, &map, 440.0).map(Box::new);
     window(s).snapshot("summary");
+}
+
+/// Tuning of A4, with the mutes confirmed.
+fn tuning(strikes_cents: &[f64]) -> State {
+    let mut s = state(49);
+    let mut work = Work::new(piano(), 1, TargetCurve::typical(440.0), &[]);
+    work.go_to(KeyIndex::A4);
+    work.confirm();
+    s.screen = Screen::Tune;
+    s.work = Some(work);
+    s.set_sounding(1);
+    for cents in strikes_cents {
+        strike(&mut s, &[*cents]);
+        let heard = s.settled.as_ref().map(|m| m.f1_hz);
+        assert!(heard.is_some());
+        let work = s.work.as_mut().unwrap();
+        work.on_onset();
+        work.on_strike(heard);
+    }
+    s
+}
+
+#[test]
+fn checklist_must_be_complete() {
+    let mut s = state(49);
+    s.screen = Screen::Checklist;
+    s.checks = [true, true, true, false, true];
+    let mut h = window(s);
+    h.get_by_label(i18n::START_TUNING).click();
+    h.run();
+    assert!(h.state().intents.is_empty());
+    h.snapshot("checklist");
+    h.get_by_label(i18n::CHECKLIST[3]).click();
+    h.run();
+    h.get_by_label(i18n::START_TUNING).click();
+    h.run();
+    assert_eq!(h.state().intents, [Intent::StartTuning]);
+}
+
+#[test]
+fn action_card_gives_one_order() {
+    let mut h = window(tuning(&[-16.4, -12.0]));
+    h.get_by_label(i18n::TIGHTEN);
+    h.snapshot("action_tighten");
+}
+
+#[test]
+fn stop_covers_the_order_until_confirmed() {
+    let mut h = window(tuning(&[-12.0, -12.0, -12.0]));
+    assert!(h.query_by_label(i18n::TIGHTEN).is_none());
+    h.get_by_label(i18n::STOP);
+    h.snapshot("action_stop");
+    h.key_press(Key::Space);
+    h.run();
+    assert_eq!(h.state().intents, [Intent::Confirm]);
+}
+
+#[test]
+fn next_string_waits_for_the_mutes() {
+    let mut h = window(tuning(&[0.2]));
+    h.get_by_label(i18n::MUTES_READY);
+    h.snapshot("action_mutes");
 }

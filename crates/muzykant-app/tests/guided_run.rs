@@ -8,7 +8,11 @@ use muzykant_app::{
     i18n,
     input::Source,
 };
-use muzykant_core::KeyIndex;
+use muzykant_core::{
+    Chorus, DSP_VERSION, KeyIndex, Measurement, StringMap, TargetCurve, shift_cents,
+    tuning::StopReason,
+};
+use muzykant_store::{Db, NewPiano, RunKind};
 use std::{
     path::Path,
     time::{Duration, Instant},
@@ -62,4 +66,97 @@ fn guided_run_saves_keys_and_resumes_after_closing() {
     wait_for(&mut h, &i18n::progress(3, 0));
     press(&mut h, i18n::FINISH);
     wait_for(&mut h, i18n::SUSPECTS);
+}
+
+/// A finished diagnosis of a piano that is a little flat.
+fn diagnosed(folder: &Path) {
+    let map = StringMap::default();
+    let profile = NewPiano {
+        name: "Próbne".into(),
+        model: String::new(),
+        notes: String::new(),
+        a4_hz: 440.0,
+        map: map.clone(),
+    };
+    let mut db = Db::open(folder).unwrap();
+    let piano = db.add_piano(&profile).unwrap();
+    let run = db.start_run(piano, RunKind::Diagnosis, 440.0, "test").unwrap();
+    let curve = TargetCurve::typical(440.0);
+    for key in KeyIndex::all() {
+        let m = Measurement {
+            key,
+            f1_hz: shift_cents(curve.f1_hz(key), -5.0),
+            b: None,
+            uncertainty_cents: 0.1,
+            confidence: 0.9,
+            partials: Vec::new(),
+            chorus: Chorus {
+                sounding: map.strings(key),
+                pitches_hz: Vec::new(),
+                resolution_cents: 2.0,
+            },
+            dsp_version: DSP_VERSION,
+        };
+        db.add_strike(run, None, &m, 48_000, &[0.1]).unwrap();
+    }
+    db.finish_run(run).unwrap();
+}
+
+fn go_to_tuning(h: &mut Harness<'static, App>) {
+    press(h, i18n::DIAGNOSIS);
+    press(h, "Próbne");
+    press(h, i18n::TUNING);
+    wait_for(h, i18n::CHECKLIST_TITLE);
+    for item in i18n::CHECKLIST {
+        press(h, item);
+    }
+    press(h, i18n::START_TUNING);
+}
+
+#[test]
+fn a_string_is_tuned_saved_and_a_dead_pin_is_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    diagnosed(dir.path());
+    let mut h = open(dir.path());
+    go_to_tuning(&mut h);
+    let total = StringMap::default();
+    let total = KeyIndex::all().map(|k| usize::from(total.strings(k))).sum();
+    wait_for(&mut h, &i18n::strings_done(0, total));
+    press(&mut h, i18n::MUTES_READY);
+    let start = Instant::now();
+    while h.query_by_label(&i18n::strings_done(1, total)).is_none() {
+        assert!(start.elapsed() < Duration::from_secs(60), "the string never got in tune");
+        // Turn only when asked, once for each strike.
+        if h.query_by_label(i18n::TEST_TURN).is_some() {
+            press(&mut h, i18n::TEST_TURN);
+        }
+        let turned = Instant::now();
+        while turned.elapsed() < Duration::from_millis(1600) {
+            std::thread::sleep(Duration::from_millis(15));
+            h.step();
+        }
+    }
+
+    // The next string is struck again and again, but its pin is never turned.
+    press(&mut h, i18n::MUTES_READY);
+    wait_for(&mut h, i18n::TEST_TURN);
+    for _ in 0..2 {
+        press(&mut h, i18n::TEST_STRIKE);
+        let struck = Instant::now();
+        while struck.elapsed() < Duration::from_millis(1600) {
+            std::thread::sleep(Duration::from_millis(15));
+            h.step();
+        }
+    }
+    h.get_by_label(i18n::STOP);
+    drop(h);
+
+    let mut h = open(dir.path());
+    go_to_tuning(&mut h);
+    wait_for(&mut h, &i18n::strings_done(1, total));
+    drop(h);
+    let db = Db::open(dir.path()).unwrap();
+    let run = db.unfinished_run(1, RunKind::Fine).unwrap().unwrap();
+    let results: Vec<_> = db.actions(run.id).unwrap().iter().map(|a| a.stopped).collect();
+    assert_eq!(results, [None, Some(StopReason::NoResponse)]);
 }
