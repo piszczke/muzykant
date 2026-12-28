@@ -100,18 +100,94 @@ pub fn shift_cents(hz: f64, cents: f64) -> f64 {
     hz * (cents / 1200.0).exp2()
 }
 
+/// Keys an instrument has, first and last included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "(KeyIndex, KeyIndex)", into = "(KeyIndex, KeyIndex)")]
+pub struct KeyRange {
+    first: KeyIndex,
+    last: KeyIndex,
+}
+
+impl KeyRange {
+    pub const FULL: Self = Self { first: KeyIndex::FIRST, last: KeyIndex::LAST };
+    /// Fewer keys than an octave are a mistake, not an instrument.
+    pub const MIN_KEYS: u8 = 13;
+    /// Common keyboards: 88, 85 (older pianos), 76, 73, 61 and 49 keys.
+    pub const COMMON: [Self; 6] = [
+        Self::FULL,
+        Self { first: KeyIndex(1), last: KeyIndex(85) },
+        Self { first: KeyIndex(8), last: KeyIndex(83) },
+        Self { first: KeyIndex(8), last: KeyIndex(80) },
+        Self { first: KeyIndex(16), last: KeyIndex(76) },
+        Self { first: KeyIndex(16), last: KeyIndex(64) },
+    ];
+
+    pub fn new(first: KeyIndex, last: KeyIndex) -> Option<Self> {
+        (last.0 >= first.0 + Self::MIN_KEYS - 1).then_some(Self { first, last })
+    }
+
+    pub fn first(self) -> KeyIndex {
+        self.first
+    }
+
+    pub fn last(self) -> KeyIndex {
+        self.last
+    }
+
+    pub fn count(self) -> usize {
+        usize::from(self.last.0 - self.first.0) + 1
+    }
+
+    pub fn contains(self, key: KeyIndex) -> bool {
+        (self.first..=self.last).contains(&key)
+    }
+
+    /// The key itself, or the nearest one that exists.
+    pub fn nearest(self, key: KeyIndex) -> KeyIndex {
+        key.clamp(self.first, self.last)
+    }
+
+    pub fn keys(self) -> impl DoubleEndedIterator<Item = KeyIndex> + ExactSizeIterator {
+        (self.first.0..=self.last.0).map(KeyIndex)
+    }
+}
+
+impl Default for KeyRange {
+    fn default() -> Self {
+        Self::FULL
+    }
+}
+
+impl TryFrom<(KeyIndex, KeyIndex)> for KeyRange {
+    type Error = String;
+    fn try_from((first, last): (KeyIndex, KeyIndex)) -> Result<Self, String> {
+        Self::new(first, last).ok_or_else(|| format!("no keyboard from {first:?} to {last:?}"))
+    }
+}
+
+impl From<KeyRange> for (KeyIndex, KeyIndex) {
+    fn from(r: KeyRange) -> Self {
+        (r.first, r.last)
+    }
+}
+
 /// How many strings each key has and where plain wire starts. Differs per model.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawStringMap", into = "RawStringMap")]
 pub struct StringMap {
     counts: [u8; KeyIndex::COUNT],
     first_plain: KeyIndex,
+    /// Keys that exist; the others have a count, but it means nothing.
+    pub keys: KeyRange,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 struct RawStringMap {
     counts: Vec<u8>,
     first_plain: KeyIndex,
+    /// Absent in maps saved before keyboards could differ.
+    #[serde(default)]
+    keys: KeyRange,
 }
 
 impl TryFrom<RawStringMap> for StringMap {
@@ -122,13 +198,13 @@ impl TryFrom<RawStringMap> for StringMap {
         if let Some(bad) = counts.iter().find(|c| !(1..=3).contains(*c)) {
             return Err(format!("{bad} strings on one key"));
         }
-        Ok(Self { counts, first_plain: r.first_plain })
+        Ok(Self { counts, first_plain: r.first_plain, keys: r.keys })
     }
 }
 
 impl From<StringMap> for RawStringMap {
     fn from(m: StringMap) -> Self {
-        Self { counts: m.counts.to_vec(), first_plain: m.first_plain }
+        Self { counts: m.counts.to_vec(), first_plain: m.first_plain, keys: m.keys }
     }
 }
 
@@ -159,7 +235,7 @@ impl StringMap {
     }
 
     pub fn total(&self) -> u32 {
-        self.counts.iter().map(|c| u32::from(*c)).sum()
+        self.keys.keys().map(|k| u32::from(self.strings(k))).sum()
     }
 }
 
@@ -169,7 +245,7 @@ impl Default for StringMap {
         let mut counts = [3; KeyIndex::COUNT];
         counts[..14].fill(1);
         counts[14..36].fill(2);
-        Self { counts, first_plain: KeyIndex(37) }
+        Self { counts, first_plain: KeyIndex(37), keys: KeyRange::FULL }
     }
 }
 
@@ -191,6 +267,13 @@ mod tests {
     #[test]
     fn default_map_has_214_strings() {
         assert_eq!(StringMap::default().total(), 214);
+    }
+
+    #[test]
+    fn common_keyboards_have_the_right_sizes() {
+        assert_eq!(KeyRange::COMMON.map(KeyRange::count), [88, 85, 76, 73, 61, 49]);
+        assert!(KeyRange::new(KeyIndex(40), KeyIndex(51)).is_none());
+        assert_eq!(KeyRange::COMMON[4].nearest(KeyIndex::LAST).get(), 76);
     }
 
     proptest! {

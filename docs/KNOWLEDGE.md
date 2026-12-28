@@ -193,6 +193,12 @@ Dokładność częstotliwości zależy od zegara przetwornika i odstępu od szum
 
 Sprawdzone **[sym]**: prototyp egui z widmem, wodospadem, mapą, igłą i kartą akcji trzyma ok. 40 fps na dwóch rdzeniach serwera **bez karty graficznej**, więc minimum 30 fps na Surface z GPU jest realne. Zrzut z tego prototypu, na danych syntetycznych: `docs/ui-szkic.png`.
 
+### Pomoc i podgląd
+
+- **Skala dB** przy widmie jest w dBFS: 0 dB to sinus na pełnej skali wejścia. Automatyczne wzmocnienie przesuwa kreski, ale liczby są prawdziwe. Bez kalibracji mikrofonu to nie są decybele głośności.
+- **Pięciolinia** pokazuje klawisz rozpoznany spośród wszystkich (`muzykant-core::heard`): grzebień z alikwotami sztywnej struny i karą za dźwięk oktawę niżej. To podgląd. Nie trafia do bazy i nie służy do strojenia, zgodnie z regułą 1 z `AGENTS.md`. W syntezie najwyżej 1 błąd na 88 klawiszy, także przy odstrojeniu ±25 centów **[sym]**.
+- **Zakres klawiatury** (`KeyRange`) należy do mapy strun pianina. Klawisze spoza zakresu nie są „brakującym odczytem”. Wybór dla samego miernika leży w `settings.json` obok bazy.
+
 ### Ciemny motyw
 
 | Rola | Kolor | Kontrast na tle |

@@ -15,6 +15,11 @@ pub const WHITE_KEY: Color32 = Color32::from_rgb(46, 53, 70);
 pub const BLACK_KEY: Color32 = Color32::from_rgb(24, 28, 39);
 pub const SPECTRUM_LINE: Color32 = Color32::from_rgb(255, 214, 170);
 
+/// The ball on the staff and the frame of the tutorial: no meaning of low or high.
+pub const IN_FLIGHT: Color32 = Color32::from_rgb(196, 148, 255);
+/// Over everything the tutorial is not talking about.
+pub const SHADE: Color32 = Color32::from_rgba_premultiplied(4, 5, 8, 190);
+
 pub const MARGIN: f32 = 20.0;
 pub const GAP: f32 = 14.0;
 pub const RADIUS: u8 = 10;

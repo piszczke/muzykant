@@ -45,8 +45,10 @@ impl Work {
         curve: TargetCurve,
         done: &[(KeyIndex, StringIndex, f64)],
     ) -> Self {
-        let tasks: Vec<Task> =
-            key_order().flat_map(|k| string_tasks(k, &piano.profile.map)).collect();
+        let tasks: Vec<Task> = key_order()
+            .filter(|k| piano.profile.map.keys.contains(*k))
+            .flat_map(|k| string_tasks(k, &piano.profile.map))
+            .collect();
         let mark = |t: &Task| {
             let hz = done.iter().rev().find(|(k, s, _)| (*k, *s) == (t.key, t.string));
             hz.map_or(Mark::Open, |(.., hz)| Mark::Done(*hz))

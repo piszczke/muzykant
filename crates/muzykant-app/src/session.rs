@@ -1,6 +1,6 @@
 //! One guided pass over the keyboard. Plain logic: saving is the keeper's job.
 
-use muzykant_core::{KeyIndex, Measurement};
+use muzykant_core::{KeyIndex, KeyRange, Measurement};
 use muzykant_store::Piano;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,13 +36,18 @@ impl Session {
             }
         }
         let mut s = Self { piano, run, marks, history, current: None };
-        s.current = s.next_open(KeyIndex::FIRST);
+        s.current = s.next_open(s.range().first());
         s
+    }
+
+    pub fn range(&self) -> KeyRange {
+        self.piano.profile.map.keys
     }
 
     fn next_open(&self, from: KeyIndex) -> Option<KeyIndex> {
         let open = |k: &KeyIndex| self.marks[k.slot()] == Mark::Open;
-        KeyIndex::all().filter(|k| *k >= from).find(open).or_else(|| KeyIndex::all().find(open))
+        let keys = || self.range().keys();
+        keys().filter(|k| *k >= from).find(open).or_else(|| keys().find(open))
     }
 
     /// `None` when every key is measured or skipped.
@@ -51,11 +56,15 @@ impl Session {
     }
 
     pub fn done(&self) -> usize {
-        self.marks.iter().filter(|m| **m == Mark::Done).count()
+        self.count(Mark::Done)
     }
 
     pub fn skipped(&self) -> usize {
-        self.marks.iter().filter(|m| **m == Mark::Skipped).count()
+        self.count(Mark::Skipped)
+    }
+
+    fn count(&self, mark: Mark) -> usize {
+        self.range().keys().filter(|k| self.marks[k.slot()] == mark).count()
     }
 
     fn close(&mut self, key: KeyIndex, mark: Mark) {
@@ -143,6 +152,17 @@ mod tests {
             assert!(s.accept(&reading(k)));
         }
         assert_eq!((s.current(), s.done()), (None, 88));
+    }
+
+    #[test]
+    fn a_shorter_keyboard_ends_at_its_last_key() {
+        let mut s = session(&[], &[]);
+        s.piano.profile.map.keys = KeyRange::new(key(8), key(20)).unwrap();
+        let mut s = Session::new(s.piano, 1, &[], &[]);
+        for k in 8..=20 {
+            assert!(s.accept(&reading(k)));
+        }
+        assert_eq!((s.current(), s.done()), (None, 13));
     }
 
     #[test]

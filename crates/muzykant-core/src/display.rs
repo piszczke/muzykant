@@ -1,6 +1,6 @@
 //! Pictures of sound for the GUI, which itself computes nothing.
 
-use crate::KeyIndex;
+use crate::{KeyIndex, heard::Listener};
 use realfft::{RealFftPlanner, RealToComplex, num_complex::Complex};
 use std::{collections::VecDeque, f64::consts::TAU, sync::Arc};
 
@@ -14,9 +14,33 @@ pub const ZOOM_COLUMNS: usize = 2 * ZOOM_CENTS + 1;
 const WINDOW: usize = 16_384;
 /// Zero-padded, because in the lowest octave a plain bin is wider than a key.
 const NFFT: usize = 4 * WINDOW;
-const RANGE_DB: f32 = 65.0;
+/// Height of the picture: level 0 is this far below level 1.
+pub const RANGE_DB: f32 = 65.0;
 
-/// Spectrum rows with levels 0–1, one per `1/rows_per_s`.
+/// Frequency at a place on the column axis of the spectrum.
+pub fn column_hz(column: f64, a4_hz: f64) -> f64 {
+    let semitones = column / COLUMNS_PER_KEY as f64 - 0.5;
+    KeyIndex::FIRST.equal_tempered_hz(a4_hz) * (semitones / 12.0).exp2()
+}
+
+/// Inverse of [`column_hz`].
+pub fn hz_column(hz: f64, a4_hz: f64) -> f64 {
+    let semitones = 12.0 * (hz / KeyIndex::FIRST.equal_tempered_hz(a4_hz)).log2();
+    (semitones + 0.5) * COLUMNS_PER_KEY as f64
+}
+
+/// The same frequencies as the keys: sound falls onto its key.
+#[derive(Clone, Debug)]
+pub struct SpectrumRow {
+    /// Level 0–1 for every column.
+    pub levels: Vec<f32>,
+    /// What level 1 stands for. A full-scale sine is 0 dBFS.
+    pub top_db: f32,
+    /// Rough guess of the key that is sounding.
+    pub heard: Option<KeyIndex>,
+}
+
+/// Spectrum rows, one per `1/rows_per_s`.
 pub struct SpectrumRows {
     fft: Arc<dyn RealToComplex<f32>>,
     window: Vec<f32>,
@@ -29,17 +53,17 @@ pub struct SpectrumRows {
     hop: usize,
     waiting: usize,
     top_db: f32,
+    listener: Listener,
+    /// Listening is slower than drawing and needs no more than every third row.
+    until_listening: u32,
+    heard: Option<KeyIndex>,
 }
 
 impl SpectrumRows {
     pub fn new(sample_rate: f64, rows_per_s: f64, a4_hz: f64) -> Self {
         let fft = RealFftPlanner::<f32>::new().plan_fft_forward(NFFT);
-        let first = KeyIndex::FIRST.equal_tempered_hz(a4_hz);
         let edges = (0..=COLUMNS)
-            .map(|c| {
-                let semitones = c as f64 / COLUMNS_PER_KEY as f64 - 0.5;
-                (first * (semitones / 12.0).exp2() * NFFT as f64 / sample_rate) as f32
-            })
+            .map(|c| (column_hz(c as f64, a4_hz) * NFFT as f64 / sample_rate) as f32)
             .collect();
         Self {
             window: (0..WINDOW)
@@ -54,10 +78,13 @@ impl SpectrumRows {
             hop: ((sample_rate / rows_per_s) as usize).max(1),
             waiting: 0,
             top_db: -40.0,
+            listener: Listener::new(sample_rate / NFFT as f64, a4_hz),
+            until_listening: 0,
+            heard: None,
         }
     }
 
-    pub fn push(&mut self, block: &[f32], mut row: impl FnMut(Vec<f32>)) {
+    pub fn push(&mut self, block: &[f32], mut row: impl FnMut(SpectrumRow)) {
         for &x in block {
             self.ring.pop_front();
             self.ring.push_back(x);
@@ -71,7 +98,7 @@ impl SpectrumRows {
         }
     }
 
-    fn compute(&mut self) -> Option<Vec<f32>> {
+    fn compute(&mut self) -> Option<SpectrumRow> {
         for ((o, x), w) in self.input.iter_mut().zip(&self.ring).zip(&self.window) {
             *o = x * w;
         }
@@ -98,7 +125,14 @@ impl SpectrumRows {
         let peak = db.iter().copied().fold(-70.0, f32::max);
         self.top_db = peak.max(self.top_db - 0.05);
         let bottom = self.top_db - RANGE_DB;
-        Some(db.into_iter().map(|v| ((v - bottom) / RANGE_DB).clamp(0.0, 1.0)).collect())
+        let levels = db.into_iter().map(|v| ((v - bottom) / RANGE_DB).clamp(0.0, 1.0)).collect();
+        if self.until_listening == 0 {
+            self.until_listening = 3;
+            let all: Vec<f32> = (0..=last).map(|i| 20.0 * (mag(i) + 1e-7).log10()).collect();
+            self.heard = self.listener.hear(&all);
+        }
+        self.until_listening -= 1;
+        Some(SpectrumRow { levels, top_db: self.top_db, heard: self.heard })
     }
 }
 
@@ -245,9 +279,20 @@ mod tests {
         for key in KeyIndex::all() {
             let mut last = Vec::new();
             let mut rows = SpectrumRows::new(FS, 60.0, 440.0);
-            rows.push(&sine(key.equal_tempered_hz(440.0), 0.4), |r| last = r);
+            rows.push(&sine(key.equal_tempered_hz(440.0), 0.4), |r| last = r.levels);
             assert_eq!(last.len(), COLUMNS);
             assert_eq!(loudest(&last) / COLUMNS_PER_KEY, key.slot(), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn scale_is_in_dbfs_and_the_axis_goes_both_ways() {
+        let mut last = None;
+        // Amplitude 0.1 is -20 dBFS.
+        SpectrumRows::new(FS, 60.0, 440.0).push(&sine(440.0, 0.5), |r| last = Some(r));
+        assert!((last.unwrap().top_db + 20.0).abs() < 0.5);
+        for hz in [30.0, 440.0, 4000.0] {
+            assert!((column_hz(hz_column(hz, 442.0), 442.0) - hz).abs() < 1e-9);
         }
     }
 

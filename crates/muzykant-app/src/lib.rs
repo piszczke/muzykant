@@ -3,11 +3,13 @@
 
 pub mod app;
 pub mod engine;
+pub mod help;
 pub mod i18n;
 pub mod input;
 pub mod keeper;
 pub mod screens;
 pub mod session;
+pub mod staff;
 pub mod state;
 pub mod theme;
 pub mod view;

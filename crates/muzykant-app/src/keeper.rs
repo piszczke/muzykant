@@ -3,7 +3,7 @@
 use muzykant_core::{
     KeyIndex, Measurement, StringIndex, TargetCurve, diagnosis::Diagnosis, diagnosis::diagnose,
 };
-use muzykant_store::{Action, Db, NewPiano, Piano, RunKind, StoreError};
+use muzykant_store::{Action, Db, NewPiano, Piano, RunKind, Settings, StoreError};
 use std::{
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, channel},
@@ -51,6 +51,7 @@ pub enum Command {
         run: i64,
         action: Action,
     },
+    SaveSettings(Settings),
     EndTuning {
         run: i64,
     },
@@ -58,6 +59,7 @@ pub enum Command {
 
 #[derive(Debug)]
 pub enum Reply {
+    Settings(Settings),
     Pianos(Vec<Piano>),
     Begun {
         piano: Box<Piano>,
@@ -105,7 +107,10 @@ impl Keeper {
                 wake();
             };
             match Db::open(&folder) {
-                Ok(db) => work(db, &rx, &say),
+                Ok(db) => {
+                    say(Reply::Settings(Settings::load(&folder)));
+                    work(db, &folder, &rx, &say);
+                }
                 Err(e) => say(Reply::Failed(e.to_string())),
             }
         });
@@ -128,7 +133,7 @@ impl Drop for Keeper {
     }
 }
 
-fn work(mut db: Db, commands: &Receiver<Command>, say: &impl Fn(Reply)) {
+fn work(mut db: Db, folder: &Path, commands: &Receiver<Command>, say: &impl Fn(Reply)) {
     let pianos = |db: &Db| match db.pianos() {
         Ok(p) => say(Reply::Pianos(p)),
         Err(e) => say(Reply::Failed(e.to_string())),
@@ -136,7 +141,7 @@ fn work(mut db: Db, commands: &Receiver<Command>, say: &impl Fn(Reply)) {
     pianos(&db);
     for command in commands {
         let begins = matches!(command, Command::Begin { .. });
-        match obey(&mut db, command) {
+        match obey(&mut db, folder, command) {
             Ok(Some(reply)) => say(reply),
             Ok(None) => {}
             Err(e) => say(Reply::Failed(e.to_string())),
@@ -147,7 +152,7 @@ fn work(mut db: Db, commands: &Receiver<Command>, say: &impl Fn(Reply)) {
     }
 }
 
-fn obey(db: &mut Db, command: Command) -> Result<Option<Reply>, StoreError> {
+fn obey(db: &mut Db, folder: &Path, command: Command) -> Result<Option<Reply>, StoreError> {
     Ok(match command {
         Command::Begin { id, profile, device } => {
             let piano = match id {
@@ -238,6 +243,10 @@ fn obey(db: &mut Db, command: Command) -> Result<Option<Reply>, StoreError> {
             db.add_action(run, &action)?;
             None
         }
+        Command::SaveSettings(settings) => {
+            settings.save(folder)?;
+            None
+        }
         Command::EndTuning { run } => {
             db.finish_run(run)?;
             None
@@ -300,7 +309,7 @@ mod tests {
                 Reply::Begun { piano, run, readings, skipped } => {
                     return (piano, run, readings.len(), skipped.len());
                 }
-                Reply::Pianos(_) => {}
+                Reply::Pianos(_) | Reply::Settings(_) => {}
                 other => panic!("{other:?}"),
             }
         }

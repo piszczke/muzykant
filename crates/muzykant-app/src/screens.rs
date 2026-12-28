@@ -6,7 +6,7 @@ use crate::{
     session::Session,
     state::{Form, Intent, State},
     theme,
-    view::{card, child, text},
+    view::{card, child, keyboard_picker, text},
     widgets,
     work::Work,
 };
@@ -32,6 +32,7 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
             }
             if ui.selectable_label(state.form.id.is_none(), i18n::NEW_PIANO).clicked() {
                 state.form = Form::new(state.curve.a4_hz);
+                state.form.keys = state.map.keys;
             }
         });
         ui.add_space(theme::GAP);
@@ -51,6 +52,12 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
             .custom_formatter(|v, _| i18n::number(v, 1))
             .custom_parser(|s| s.replace(',', ".").trim().parse().ok());
         number(ui, i18n::PIANO_A4, a4);
+        ui.add_space(theme::GAP);
+        ui.horizontal(|ui| {
+            let picker = keyboard_picker(ui, "profile keyboard", &mut form.keys);
+            let label = ui.label(text(i18n::KEYBOARD, theme::BODY, theme::TEXT));
+            picker.labelled_by(label.id);
+        });
         ui.add_space(theme::GAP);
         ui.label(text(i18n::MAP_HELP, theme::BODY, theme::MUTED));
         for (label, value) in [
@@ -85,7 +92,7 @@ fn number(ui: &mut Ui, label: &str, value: DragValue<'_>) {
 }
 
 pub fn guide_bar(ui: &mut Ui, state: &State, session: &Session, intents: &mut Vec<Intent>) {
-    let progress = i18n::progress(session.done(), session.skipped());
+    let progress = i18n::progress(session.done(), session.skipped(), session.range().count());
     ui.label(text(progress, theme::BODY, theme::TEXT));
     for (label, intent) in [
         (i18n::TAKE_BACK, Intent::TakeBack),
@@ -112,7 +119,8 @@ pub fn summary(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
     for k in &d.keys {
         offsets[k.key.slot()] = Some(k.offset_cents);
     }
-    widgets::keyboard(ui, keys, None, &offsets);
+    let range = state.map.keys;
+    widgets::keyboard(ui, keys, range, None, None, &offsets);
     let top = keys.bottom() + theme::GAP;
     let middle = area.center().x;
     let bottom = area.bottom() - theme::GAP;
@@ -131,7 +139,7 @@ pub fn summary(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
         let unclear = d.share(Verdict::Unclear);
         let shares = i18n::shares(d.share(Verdict::OutOfTolerance), unclear);
         ui.label(text(shares, theme::BODY, theme::TEXT));
-        ui.label(text(i18n::measured_keys(d.keys.len()), theme::BODY, theme::TEXT));
+        ui.label(text(i18n::measured_keys(d.keys.len(), range.count()), theme::BODY, theme::TEXT));
         if unclear > 0.0 {
             ui.label(text(i18n::UNCLEAR_HELP, theme::BODY, theme::MUTED));
         }

@@ -1,7 +1,7 @@
 //! All Polish text and the only place where keys get names.
 
 use muzykant_core::{
-    KeyIndex, Rejection, StringIndex,
+    KeyIndex, KeyRange, Rejection, StringIndex,
     diagnosis::{Advice, Suspicion},
     tuning::StopReason,
 };
@@ -108,7 +108,7 @@ pub fn strings_visible(seen: usize, of: u8) -> String {
 
 pub const DIAGNOSIS: &str = "Diagnoza";
 pub const PROFILE_TITLE: &str = "Które pianino?";
-pub const PROFILE_HELP: &str = "Apka przejdzie z Tobą przez 88 klawiszy, od najniższego. Uderzaj raz, średnio mocno, i przytrzymaj klawisz. Każdy odczyt zapisuje się od razu, więc możesz przerwać i wrócić.";
+pub const PROFILE_HELP: &str = "Apka przejdzie z Tobą przez całą klawiaturę, od najniższego klawisza. Uderzaj raz, średnio mocno, i przytrzymaj klawisz. Każdy odczyt zapisuje się od razu, więc możesz przerwać i wrócić.";
 pub const NEW_PIANO: &str = "Nowe pianino";
 pub const PIANO_NAME: &str = "Nazwa";
 pub const PIANO_MODEL: &str = "Marka i model";
@@ -131,11 +131,11 @@ pub const IN_TOLERANCE: &str = "klawiszy w tolerancji";
 pub const UNCLEAR_HELP: &str =
     "Niejasne: wysokość się zgadza, ale strun nie da się rozróżnić. Unison sprawdź z klinami.";
 
-pub fn progress(done: usize, skipped: usize) -> String {
+pub fn progress(done: usize, skipped: usize, all: usize) -> String {
     if skipped == 0 {
-        format!("{done} z 88")
+        format!("{done} z {all}")
     } else {
-        format!("{done} z 88, pominięte: {skipped}")
+        format!("{done} z {all}, pominięte: {skipped}")
     }
 }
 
@@ -187,8 +187,8 @@ pub fn shares(out: f64, unclear: f64) -> String {
     format!("Poza tolerancją: {}%   Niejasne: {}%", number(out, 0), number(unclear, 0))
 }
 
-pub fn measured_keys(n: usize) -> String {
-    format!("Zmierzone klawisze: {n} z 88")
+pub fn measured_keys(n: usize, all: usize) -> String {
+    format!("Zmierzone klawisze: {n} z {all}")
 }
 
 pub fn from_key(what: &str, key: u8) -> String {
@@ -272,6 +272,214 @@ pub fn stop_reason(reason: StopReason) -> &'static str {
             "Struna jest dużo za nisko na strojenie dokładne. Pomiń ją albo zapytaj stroiciela."
         }
     }
+}
+
+pub const HEARD_NOTHING: &str = "cisza";
+pub const HEARD: &str = "Słychać teraz";
+pub const SHEET: &str = "Ściąga";
+pub const TUTORIAL: &str = "Samouczek";
+pub const KEYBOARD: &str = "Klawiatura";
+pub const KEYBOARD_CUSTOM: &str = "Inna:";
+pub const KEYBOARD_FIRST: &str = "pierwszy klawisz";
+pub const KEYBOARD_LAST: &str = "ostatni klawisz";
+pub const BACK_STEP: &str = "Wstecz";
+pub const NEXT_STEP: &str = "Dalej";
+pub const USE_TEST_PIANO: &str = "Włącz pianino próbne";
+pub const END_TUTORIAL: &str = "Zaczynam";
+pub const CLOSE: &str = "Zamknij (Esc)";
+pub const SHORTCUTS_TITLE: &str = "Skróty";
+pub const SHORTCUTS: [(&str, &str); 5] = [
+    ("Strzałki", "poprzedni i następny klawisz"),
+    ("S", "ściąga o wybranym klawiszu"),
+    ("I", "samouczek"),
+    ("F", "siatka częstotliwości"),
+    ("Spacja", "potwierdzenie klinów przy strojeniu"),
+];
+
+pub fn db(level: f64) -> String {
+    format!("{} dB", signed(level, 0).trim_start_matches('+'))
+}
+
+pub fn hz_label(hz: f64) -> String {
+    if hz >= 1000.0 {
+        format!("{} kHz", number(hz / 1000.0, 0))
+    } else {
+        format!("{} Hz", number(hz, 0))
+    }
+}
+
+/// What lies under the pointer in the spectrum.
+pub fn under_pointer(hz: f64, key: Option<KeyIndex>, level_db: f64) -> String {
+    let name = key.map(key_name).unwrap_or_default();
+    format!("{} Hz   {name}   {}", number(hz, 1), db(level_db))
+}
+
+pub fn keyboard(range: KeyRange) -> String {
+    let (first, last) = (key_name(range.first()), key_name(range.last()));
+    format!("{} klawiszy ({first}–{last})", range.count())
+}
+
+pub fn heard_key(key: KeyIndex) -> String {
+    format!("klawisz {}, po angielsku {}", key.get(), english_name(key))
+}
+
+/// How far the note was moved to fit on the staff.
+pub fn octave_shift(octaves: i32) -> &'static str {
+    match octaves {
+        1 => "zapis oktawę niżej (8va)",
+        2.. => "zapis dwie oktawy niżej (15ma)",
+        -1 => "zapis oktawę wyżej (8vb)",
+        ..=-2 => "zapis dwie oktawy wyżej (15mb)",
+        0 => "",
+    }
+}
+
+/// Scientific name, as in most programs and English books: B is Polish H.
+pub fn english_name(key: KeyIndex) -> String {
+    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    let midi = usize::from(key.midi());
+    format!("{}{}", NAMES[midi % 12], midi / 12 - 1)
+}
+
+fn octave_name(key: KeyIndex) -> &'static str {
+    match key.midi() / 12 {
+        1 => "subkontra",
+        2 => "kontra",
+        3 => "wielka",
+        4 => "mała",
+        5 => "razkreślna",
+        6 => "dwukreślna",
+        7 => "trzykreślna",
+        8 => "czterokreślna",
+        _ => "pięciokreślna",
+    }
+}
+
+pub fn sheet_title(key: KeyIndex) -> String {
+    format!("{}, klawisz {}", key_name(key), key.get())
+}
+
+pub fn sheet_names(key: KeyIndex) -> String {
+    let warning = match key.midi() % 12 {
+        10 => " Polskie B to angielskie A#, czyli B flat.",
+        11 => " Polskie H to angielskie B.",
+        _ => "",
+    };
+    format!(
+        "Oktawa {}. Po angielsku {}, MIDI {}.{warning}",
+        octave_name(key),
+        english_name(key),
+        key.midi()
+    )
+}
+
+pub fn sheet_target(hz: f64, stretch_cents: f64) -> String {
+    format!(
+        "Cel: {} Hz. To {} centa względem stroju równomiernego, bo struny pianina są sztywne.",
+        number(hz, 2),
+        signed(stretch_cents, 1)
+    )
+}
+
+pub fn sheet_strings(strings: u8, wound: bool) -> String {
+    let kind = if wound { "owijane miedzią" } else { "gładkie" };
+    match strings {
+        1 => format!("Jedna struna, {}.", if wound { "owijana miedzią" } else { "gładka" }),
+        2 => format!("Dwie struny, {kind}. Kolejność strojenia: lewa, prawa."),
+        _ => format!("Trzy struny, {kind}. Kolejność strojenia: środkowa, lewa, prawa."),
+    }
+}
+
+pub fn sheet_cent(hz_per_cent: f64) -> String {
+    format!(
+        "1 cent to tutaj {} Hz. Dwie struny rozjechane o 5 centów dudnią {} raza na sekundę.",
+        number(hz_per_cent, 3),
+        number(5.0 * hz_per_cent, 1)
+    )
+}
+
+pub const SHEET_PARTIALS: &str = "Alikwoty, czyli prążki na wodospadzie";
+
+pub fn sheet_partial(n: u32, hz: f64, cents: f64) -> String {
+    format!("{n}.   {} Hz   ({} c od wielokrotności)", number(hz, 1), signed(cents, 1))
+}
+
+pub fn sheet_last(cents: f64) -> String {
+    format!("Ostatni odczyt: {} centa od celu.", signed(cents, 1))
+}
+
+/// What to expect from this part of the keyboard.
+pub fn sheet_advice(key: KeyIndex) -> &'static str {
+    match key.midi() {
+        ..36 => {
+            "Najniższy dźwięk struny jest tu tak cichy, że mikrofon często go nie łapie. Apka liczy wysokość z wyższych prążków. Przytrzymaj klawisz co najmniej 2 sekundy."
+        }
+        36..48 => {
+            "Bas brzmi długo, więc odczyt jest spokojny. Uderzaj średnio mocno i czekaj, aż poprzedni dźwięk zgaśnie."
+        }
+        48..60 => {
+            "W tej okolicy, w oktawie f–f¹, zaczyna się strojenie. Gdy struny klawisza się rozjadą, słychać falowanie."
+        }
+        60..72 => {
+            "Najwygodniejszy rejestr do nauki: dźwięk jest głośny, długi i ma wyraźne prążki. Zacznij ćwiczenia tutaj."
+        }
+        72..84 => "Dźwięk gaśnie szybciej, a kołek reaguje mocniej. Małe ruchy klucza.",
+        _ => {
+            "Dźwięk trwa ułamek sekundy i ma jeden wyraźny prążek. Uderzaj mocniej i powtarzaj. Najwyższe klawisze nie mają tłumików."
+        }
+    }
+}
+
+/// Title and text of each step of the tutorial, in the order of `tutorial::PLACES`.
+pub const TUTORIAL_STEPS: [(&str, &str); 11] = [
+    (
+        "Pianino bez pianina",
+        "Nie potrzebujesz teraz instrumentu ani mikrofonu. Pianino próbne jest rozstrojone i samo gra klawisz, który wskażesz. Włączysz je przyciskiem poniżej albo w polu „Wejście”. Możesz tu wszystko klikać, niczego nie zepsujesz.",
+    ),
+    (
+        "Widmo",
+        "Każdy szczyt to jedna częstotliwość w dźwięku. Im wyżej, tym głośniej: skala po lewej jest w decybelach, a 0 dB to najgłośniejszy dźwięk, jaki przyjmie wejście. Najedź myszą, żeby odczytać częstotliwość.",
+    ),
+    (
+        "Wodospad",
+        "To samo widmo w czasie. Nowy dźwięk pojawia się na górze i spływa w dół. Jedna struna daje wiele prążków: pierwszy to wysokość klawisza, kolejne leżą coraz gęściej po prawej. Pionowe linie to częstotliwości, włączasz je klawiszem F.",
+    ),
+    (
+        "Klawiatura",
+        "Kliknij klawisz albo użyj strzałek. Każdy prążek spada na klawisz o tej samej wysokości. Kropka u góry pokazuje, co słychać, a kolor na dole wynik: niebieski za nisko, pomarańczowy za wysoko, zielony stroi. Liczbę klawiszy zmienisz w polu „Klawiatura”.",
+    ),
+    (
+        "Karta z wynikiem",
+        "Najważniejsze miejsce. Mówi, czy klawisz jest za nisko, czy za wysoko, i o ile centów. 100 centów to odległość do sąsiedniego klawisza, a różnicę 5 centów wiele osób już słyszy.",
+    ),
+    (
+        "Igła",
+        "Środek to cel. Skala sama zmienia się z ±50 na ±5 centów, gdy jesteś blisko, więc patrz na liczby przy łuku. Pasek pod spodem płynie w prawo, gdy jest za wysoko, w lewo, gdy za nisko, a stoi, gdy stroi.",
+    ),
+    (
+        "Struny z bliska",
+        "Klawisz ma zwykle trzy struny. Gdy się rozjadą, widać tu kilka smug zamiast jednej. Poćwicz: ustaw u góry „Brzmi strun” na 1, a potem na 3, i porównaj.",
+    ),
+    (
+        "Pięciolinia",
+        "Kulka leci do dźwięku, który słychać teraz, nawet gdy nie jest to wybrany klawisz. To tylko podgląd: do strojenia służą karta i igła. Bardzo niskie i wysokie dźwięki są przesunięte o oktawę lub dwie, a napis obok o tym mówi.",
+    ),
+    (
+        "Diagnoza",
+        "Przycisk „Diagnoza” prowadzi przez całą klawiaturę. Wpisz nazwę, na przykład „Próbne”, i kliknij „Zacznij lub wznów”. Wynik zapisuje się po każdym klawiszu, więc możesz przerwać w dowolnej chwili.",
+    ),
+    (
+        "Strojenie",
+        "Po diagnozie kliknij „Podsumuj”, a potem „Strojenie”. Karta podaje jedno polecenie naraz. Na pianinie próbnym kołek obracasz przyciskiem „Próbne: obróć kołek”. Uderz dwa razy bez obracania, a zobaczysz, jak działa STOP.",
+    ),
+    (
+        "Pierwsze ćwiczenie",
+        "Zostań przy a¹, ustaw „Brzmi strun” na 1 i przeczytaj kartę. Potem przejdź strzałką o kilka klawiszy i zgadnij z igły, co powie karta. Klawisz S pokaże ściągę o wybranym klawiszu, a I wróci do samouczka.",
+    ),
+];
+
+pub fn step_of(step: usize, steps: usize) -> String {
+    format!("{step} z {steps}")
 }
 
 #[cfg(test)]
