@@ -4,6 +4,7 @@ pub mod curve;
 pub mod display;
 pub mod inharmonicity;
 pub mod measure;
+pub mod sequence;
 mod spectrum;
 pub mod stream;
 pub mod units;

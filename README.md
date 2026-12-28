@@ -51,6 +51,7 @@ Potrzebny Rust z `rustup`; wersję wskazuje `rust-toolchain.toml`.
 ```bash
 cargo run --release -p muzykant-cli -- analyze synth --key 49        # dźwięk próbny
 cargo run --release -p muzykant-cli -- analyze a4.wav --key 49 --strings 1
+cargo run --release -p muzykant-cli -- analyze zestaw.wav --set full  # 88 klawiszy w jednym pliku
 cargo run --release -p muzykant-cli -- bench                         # dokładność i czas
 ```
 

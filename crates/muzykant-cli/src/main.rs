@@ -1,5 +1,6 @@
 mod analyze;
 mod bench;
+mod set;
 
 use clap::{Parser, Subcommand};
 
@@ -13,7 +14,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Mierzy uderzenia jednego klawisza w nagraniu WAV.
+    /// Mierzy nagranie WAV: uderzenia jednego klawisza albo cały zestaw testowy.
     Analyze(analyze::Args),
     /// Sprawdza dokładność i czas pomiaru na dźwiękach syntetycznych.
     Bench,

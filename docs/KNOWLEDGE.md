@@ -404,7 +404,13 @@ flowchart LR
 
 Potrzebne w programie: `muzykant-cli analyze plik.wav`. GUI nie jest konieczne do faz 1–3.
 
-Czego `analyze` jeszcze nie umie (stan na 2026-12-28): mierzy jeden klawisz na plik (`--key`), więc zestawu krótkiego i pełnego nie przejdzie za jednym razem; nie podaje poziomu szumu; liczbę partiali widać tylko w `--json`; ze stereo bierze głośniejszy kanał i nie porównuje go z drugim.
+```bash
+muzykant-cli analyze plik.wav --set short               # zestaw krótki
+muzykant-cli analyze plik.wav --set full                # 88 klawiszy
+muzykant-cli analyze plik.wav --set full --strings 1    # syntezator
+```
+
+Wynik: poziom szumu, a dla każdego klawisza wysokość, rozrzut uderzeń, rozjazd chóru, liczba partiali i różnica między kanałami. Na końcu wspólne przesunięcie (w fazie 1 to stała kalibracji) i klawisze bez odczytu. Klawisze graj po kolei od dołu; pominięte lub nieczytelne uderzenie nie przesuwa reszty.
 
 **Ustawienia Zoom H1n**
 
