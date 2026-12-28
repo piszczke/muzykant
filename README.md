@@ -1,5 +1,8 @@
 # muzykant
 
+<!-- Baner tymczasowy. -->
+![muzykant: góral stroi pianino na tle Tatr](image.png)
+
 Stroik do pianina w Ruście. Mierzy 88 klawiszy, liczy krzywą docelową dla konkretnego instrumentu i mówi, którą strunę i o ile naciągnąć. Docelowo natywna apka na Windows w jednym pliku `.exe`.
 
 ![Szkic interfejsu: widmo i wodospad nad mapą klawiszy, karta akcji, igła i chór strun](docs/ui-szkic.png)
