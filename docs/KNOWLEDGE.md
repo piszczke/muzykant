@@ -362,10 +362,10 @@ Zaczynamy od rejestratora **Zoom H1n**, który już jest. Nic nie kupuj przed br
 | 0–4 | Zoom H1n, statyw, kabel mini-jack | 0 zł, ew. kabel | Nagrania WAV 24 bit, na żywo przez USB w 16 bitach |
 | 2–3, opcjonalnie | Kliny gumowe | 7–15 zł za sztukę | Nagranie pojedynczych strun |
 | 5 | Klucz, kliny, taśma filcowa, szczypce Pappsa, okulary ochronne | ok. 260 zł (sam zestaw Thomann 215 zł) | Bez tego nie ma akcji „która struna” |
-| 6a–6d | UMIK-1, przetworniki, interfejsy, lepszy klucz | tabela w 12.7 | Mniej szumu, potem osobny kanał na strunę |
+| 6a–6d | UMIK-1, przetworniki, interfejsy, lepszy klucz | tabela w 12.7 | Pełniejszy bas, potem osobny kanał na strunę |
 | później | ESP32 + czujnik temperatury i wilgotności | kilkadziesiąt zł | Dryf stroju a klimat |
 
-UMIK-1 działa po USB bez sterowników, ma niski szum i pasmo od 20 Hz. Przetwornik gitarowy (single-coil na statywie) słyszy jedną strunę i ignoruje hałas pokoju, a trzy naraz obejmują cały chór bez klinów.
+UMIK-1 to opcja: pasmo od 20 Hz, plik kalibracyjny, praca po USB bez sterowników. Szum własny ma dość wysoki, ok. 29 dB(A), więc pomaga na brak basu, a nie na szum. Przetwornik gitarowy (single-coil na statywie) słyszy jedną strunę i ignoruje hałas pokoju, a trzy naraz obejmują cały chór bez klinów.
 
 O przetwornikach magnetycznych: stalowe struny działają na nie jak w gitarze, a rdzeń strun owijanych też jest stalowy. Pułapki: magnes zbyt blisko ciągnie strunę i fałszuje wynik, uzwojenie zbiera przydźwięk 50 Hz (pomaga humbucker), a miejsce przyłożenia decyduje, które partiale słychać. Układ „przetwornik na strunę” opisuje patent US 6479738; przed komercjalizacją sprawdź jego status.
 
@@ -531,7 +531,7 @@ Kupuj krokami. Każdy zakup musi pobić H1n na tych samych nagraniach z faz 1–
 
 | Krok | Sprzęt | Koszt | Kiedy ma sens |
 |---|---|---|---|
-| 6a | miniDSP UMIK-1 | ok. 480–580 zł | bramka wskazała braki w basie lub szum |
+| 6a, opcja | miniDSP UMIK-1 | ok. 480–580 zł | bramka wskazała braki w basie; na szum raczej nie pomoże (własny ok. 29 dB(A)) |
 | 6b | jeden przetwornik gitarowy + prosty interfejs USB | interfejs ok. 135–160 zł, przetwornik od kilkudziesięciu zł | hałas otoczenia, pomiar jednej struny |
 | 6c | trzy przetworniki + interfejs 4-wejściowy (np. UMC404HD) | interfejs ok. 425–590 zł | wskazywanie struny bez klinów |
 | 6d | klucz Jahn 36 cm z wymiennymi końcówkami | ok. 1200 zł | stroisz regularnie |
