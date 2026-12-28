@@ -236,7 +236,7 @@ Stan w kodzie (etap 4):
 - Lewa i prawa struna celują w zmierzoną wysokość środkowej, a nie w krzywą.
 - Po każdej strunie apka czeka na potwierdzenie klinów, a potem na nowe uderzenie. Inaczej wybrzmiewająca poprzednia struna mogłaby zaliczyć następną.
 - Progi strażnika: [ADR 0005](adr/0005-straznik-i-limity.md).
-- Pomiar całości po każdym klawiszu jeszcze nie istnieje. Zastępuje go nowa diagnoza po strojeniu.
+- Struna, której kołek ruszano, musi wytrzymać dwa mocne uderzenia bez dotykania klucza. Po ostatniej strunie kliny wychodzą i apka mierzy cały klawisz ([ADR 0007](adr/0007-proba-trzymania.md)). Nowa diagnoza po strojeniu nadal jest potrzebna, bo pokazuje, co opadło później.
 - Wskazanie struny bez klinów, po ruchu szczytu, jest w rdzeniu (`moved_string`), ale ekran go jeszcze nie używa.
 
 ## 7. Pomysły ponad wymagania

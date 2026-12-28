@@ -1,6 +1,6 @@
 //! State of the instrument from one run: how far each key is and what stands out.
 
-use crate::{KeyIndex, Measurement, StringMap, TargetCurve, cents_between};
+use crate::{Chorus, KeyIndex, Measurement, StringMap, TargetCurve, cents_between};
 
 pub const OFFSET_TOLERANCE_CENTS: f64 = 2.0;
 pub const SPREAD_TOLERANCE_CENTS: f64 = 1.0;
@@ -19,6 +19,28 @@ pub enum Spread {
     Cents(f64),
     /// Strings look like one pitch; they may still differ by up to this much.
     Unresolved(f64),
+}
+
+impl Spread {
+    pub fn of(chorus: &Chorus) -> Self {
+        match chorus.spread_cents() {
+            _ if chorus.sounding == 1 => Self::OneString,
+            Some(c) => Self::Cents(c),
+            None => Self::Unresolved(chorus.resolution_cents),
+        }
+    }
+}
+
+/// One rule for the diagnosis, the meter and the check of a finished key.
+pub fn verdict(offset_cents: f64, spread: Spread) -> Verdict {
+    if offset_cents.abs() > OFFSET_TOLERANCE_CENTS {
+        return Verdict::OutOfTolerance;
+    }
+    match spread {
+        Spread::Unresolved(limit) if limit > SPREAD_TOLERANCE_CENTS => Verdict::Unclear,
+        Spread::Cents(c) if c > SPREAD_TOLERANCE_CENTS => Verdict::OutOfTolerance,
+        _ => Verdict::InTolerance,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,14 +93,7 @@ impl KeyState {
     }
 
     pub fn verdict(&self) -> Verdict {
-        if self.offset_cents.abs() > OFFSET_TOLERANCE_CENTS {
-            return Verdict::OutOfTolerance;
-        }
-        match self.spread {
-            Spread::Unresolved(limit) if limit > SPREAD_TOLERANCE_CENTS => Verdict::Unclear,
-            Spread::Cents(c) if c > SPREAD_TOLERANCE_CENTS => Verdict::OutOfTolerance,
-            _ => Verdict::InTolerance,
-        }
+        verdict(self.offset_cents, self.spread)
     }
 }
 

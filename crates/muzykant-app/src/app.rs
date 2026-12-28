@@ -178,6 +178,12 @@ impl App {
                 }
                 self.follow_work();
             }
+            Intent::RedoKey => {
+                if let Some(w) = &mut self.state.work {
+                    w.redo();
+                }
+                self.follow_work();
+            }
             Intent::EndTuning => {
                 if let Some(w) = self.state.work.take() {
                     self.keep(Command::EndTuning { run: w.run });
@@ -206,11 +212,14 @@ impl App {
         }
     }
 
-    /// Shows the string the work asks for; it always sounds alone.
+    /// Shows what the work asks for: one string alone, or a finished key as a whole.
     fn follow_work(&mut self) {
-        if let Some(key) = self.state.work.as_ref().and_then(Work::task).map(|t| t.key) {
+        if let Some(w) = &self.state.work
+            && let Some(key) = w.key()
+        {
+            let sounding = w.sounding();
             self.state.select_key(key);
-            self.state.set_sounding(1);
+            self.state.set_sounding(sounding);
         }
         self.retarget();
     }
@@ -230,6 +239,17 @@ impl App {
             w.on_onset();
         }
         let Some((reading, audio)) = strike else { return };
+        if w.is_whole() {
+            let Some(m) = reading.filter(|m| w.on_whole(m)) else { return };
+            let (run, passed) = (w.run, !w.is_whole());
+            self.state.notice = None;
+            let measurement = Box::new(m);
+            self.keep(Command::Strike { run, string: None, measurement, sample_rate, audio });
+            if passed {
+                self.follow_work();
+            }
+            return;
+        }
         let Some(action) = w.on_strike(reading.as_ref().map(|m| m.f1_hz)) else { return };
         let run = w.run;
         self.keep(Command::Action { run, action });

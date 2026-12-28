@@ -177,6 +177,7 @@ pub enum Intent {
     /// Mutes and lever are in place, or the pin has been checked after a stop.
     Confirm,
     SkipString,
+    RedoKey,
     EndTuning,
     /// Only with the virtual piano.
     TestStrike,
@@ -234,9 +235,9 @@ impl State {
         }
     }
 
-    /// The work in progress, while it is on screen and has a string to tune.
+    /// The work in progress, while it is on screen and has something to tune.
     pub fn tuned(&self) -> Option<&Work> {
-        self.work.as_ref().filter(|w| self.screen == Screen::Tune && w.task().is_some())
+        self.work.as_ref().filter(|w| self.screen == Screen::Tune && w.key().is_some())
     }
 
     /// Offset from what the string is meant to be now: the curve or the first string.

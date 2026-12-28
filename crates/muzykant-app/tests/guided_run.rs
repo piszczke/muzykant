@@ -9,7 +9,7 @@ use muzykant_app::{
     input::Source,
 };
 use muzykant_core::{
-    Chorus, DSP_VERSION, KeyIndex, Measurement, StringMap, TargetCurve, shift_cents,
+    Chorus, DSP_VERSION, KeyIndex, Measurement, StringIndex, StringMap, TargetCurve, shift_cents,
     tuning::StopReason,
 };
 use muzykant_store::{Db, NewPiano, RunKind, Settings};
@@ -113,6 +113,49 @@ fn go_to_tuning(h: &mut Harness<'static, App>) {
     press(h, i18n::START_TUNING);
 }
 
+/// Does what the card says, once for each strike.
+fn tune_until(h: &mut Harness<'static, App>, label: &str) {
+    let start = Instant::now();
+    while h.query_by_label(label).is_none() {
+        assert!(start.elapsed() < Duration::from_secs(60), "never got to: {label}");
+        if h.query_by_label(i18n::TEST_TURN).is_some() {
+            press(h, i18n::TEST_TURN);
+        } else if h.query_by_label(i18n::STRIKE_FIRMLY).is_some() {
+            press(h, i18n::TEST_STRIKE);
+        }
+        let turned = Instant::now();
+        while turned.elapsed() < Duration::from_millis(1600) {
+            std::thread::sleep(Duration::from_millis(15));
+            h.step();
+        }
+    }
+}
+
+#[test]
+fn a_finished_key_is_heard_without_mutes_and_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    diagnosed(dir.path());
+    let mut h = open(dir.path());
+    go_to_tuning(&mut h);
+    // The first key has two strings.
+    press(&mut h, i18n::MUTES_READY);
+    tune_until(&mut h, i18n::MUTES_READY);
+    press(&mut h, i18n::MUTES_READY);
+    tune_until(&mut h, i18n::MUTES_OUT);
+    press(&mut h, i18n::MUTES_ARE_OUT);
+    let next = KeyIndex::new(34).unwrap();
+    wait_for(&mut h, &i18n::card_title(next, StringIndex::new(1).unwrap(), 2));
+    assert!(h.query_by_label_contains("gotowy: ").is_some());
+    drop(h);
+
+    let db = Db::open(dir.path()).unwrap();
+    let run = db.unfinished_run(1, RunKind::Fine).unwrap().unwrap();
+    let strikes = db.strikes(run.id).unwrap();
+    let strings: Vec<_> = strikes.iter().map(|s| s.string.map(StringIndex::get)).collect();
+    assert_eq!(strings, [Some(1), Some(2), None]);
+    assert_eq!(strikes[2].measurement.chorus.sounding, 2);
+}
+
 #[test]
 fn a_string_is_tuned_saved_and_a_dead_pin_is_stopped() {
     let dir = tempfile::tempdir().unwrap();
@@ -123,19 +166,7 @@ fn a_string_is_tuned_saved_and_a_dead_pin_is_stopped() {
     let total = KeyIndex::all().map(|k| usize::from(total.strings(k))).sum();
     wait_for(&mut h, &i18n::strings_done(0, total));
     press(&mut h, i18n::MUTES_READY);
-    let start = Instant::now();
-    while h.query_by_label(&i18n::strings_done(1, total)).is_none() {
-        assert!(start.elapsed() < Duration::from_secs(60), "the string never got in tune");
-        // Turn only when asked, once for each strike.
-        if h.query_by_label(i18n::TEST_TURN).is_some() {
-            press(&mut h, i18n::TEST_TURN);
-        }
-        let turned = Instant::now();
-        while turned.elapsed() < Duration::from_millis(1600) {
-            std::thread::sleep(Duration::from_millis(15));
-            h.step();
-        }
-    }
+    tune_until(&mut h, &i18n::strings_done(1, total));
 
     // The next string is struck again and again, but its pin is never turned.
     press(&mut h, i18n::MUTES_READY);

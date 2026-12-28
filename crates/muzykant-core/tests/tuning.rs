@@ -13,6 +13,8 @@ struct Tuner {
     hand: Rng,
     /// Puts the lever on the pin of the string next to the right one.
     wrong_pin: bool,
+    /// The pin gives way at the first firm strike, once for each string.
+    slips_cents: f64,
 }
 
 impl Tuner {
@@ -32,10 +34,14 @@ impl Tuner {
         tol: f64,
     ) -> Result<f64, StopReason> {
         let mut guard = Guard::new(target, tol);
+        let mut slip = self.slips_cents;
         for _ in 0..40 {
             let heard = self.listen(key, string, target);
             match guard.on_strike(heard) {
                 Order::Strike => {}
+                Order::Hold { .. } => {
+                    self.piano.turn(key.get(), string, -std::mem::take(&mut slip));
+                }
                 Order::Turn { op, step_cents, .. } => {
                     // The hand does 60–115% of what it should, plus some slip.
                     let done = step_cents * self.hand.range(0.6, 1.15) + 0.15 * self.hand.normal();
@@ -57,6 +63,7 @@ fn tuner(seed: u64) -> Tuner {
         analyzer: Analyzer::default(),
         hand: Rng::new(seed),
         wrong_pin: false,
+        slips_cents: 0.0,
     }
 }
 
@@ -64,8 +71,8 @@ fn tuner(seed: u64) -> Tuner {
 fn temperament_octave_ends_in_tune() {
     let curve = TargetCurve::typical(440.0);
     let map = StringMap::default();
-    for seed in [3, 4] {
-        let mut t = tuner(seed);
+    for (seed, slips_cents) in [(3, 0.0), (4, 0.0), (3, 2.5)] {
+        let mut t = Tuner { slips_cents, ..tuner(seed) };
         for key in (33..=45).filter_map(KeyIndex::new) {
             let mut first = None;
             for task in string_tasks(key, &map) {

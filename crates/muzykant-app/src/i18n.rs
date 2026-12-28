@@ -1,8 +1,9 @@
 //! All Polish text and the only place where keys get names.
 
+use crate::work::Check;
 use muzykant_core::{
     KeyIndex, KeyRange, Rejection, StringIndex,
-    diagnosis::{Advice, Suspicion},
+    diagnosis::{Advice, Spread, Suspicion},
     tuning::StopReason,
 };
 
@@ -18,6 +19,7 @@ pub const LISTENING: &str = "Słucham…";
 pub const TOO_LOW: &str = "Za nisko";
 pub const TOO_HIGH: &str = "Za wysoko";
 pub const IN_TUNE: &str = "Stroi";
+pub const STRINGS_APART: &str = "Rozjazd strun";
 pub const NO_READING: &str = "Brak odczytu";
 pub const LAST_READING: &str = "Ostatni odczyt, dźwięk już wybrzmiał";
 pub const TYPICAL_CURVE: &str = "Cel: krzywa typowego pianina. Diagnoza policzy ją dla Twojego.";
@@ -213,6 +215,16 @@ pub const STOP: &str = "STOP";
 pub const TIGHTEN: &str = "Naciągnij";
 pub const LOOSEN: &str = "Poluzuj";
 pub const STRIKE_ONLY: &str = "Uderz, nie kręć";
+pub const STRIKE_FIRMLY: &str = "Uderz mocno";
+pub const HOLD_HELP: &str = "Stroi. Puść klucz: sprawdzam, czy kołek trzyma.";
+pub const SKIP_CHECK: &str = "Pomiń sprawdzenie";
+pub const MUTES_OUT: &str = "Wyjmij kliny";
+pub const MUTES_ARE_OUT: &str = "Kliny wyjęte (spacja)";
+pub const WHOLE_HELP: &str = "Na koniec cały klawisz: wszystkie struny razem, jedno uderzenie.";
+pub const KEY_MOVED: &str = "Klawisz nie stroi";
+pub const KEY_MOVED_HELP: &str =
+    "Uderz jeszcze raz, żeby się upewnić. Jeden mikrofon nie wskaże, która to struna.";
+pub const REDO_KEY: &str = "Popraw klawisz (spacja)";
 pub const THEN_STRIKE: &str = "Potem uderz klawisz.";
 pub const SET_MUTES: &str = "Ustaw kliny";
 pub const PUT_LEVER: &str = "Załóż klucz";
@@ -252,6 +264,31 @@ pub fn step(step_cents: f64, left_cents: f64) -> String {
     } else {
         format!("o {step} centa, do celu {}", number(left_cents, 1))
     }
+}
+
+pub fn hold(strikes_left: u32) -> String {
+    if strikes_left == 1 { "jeszcze raz".into() } else { format!("jeszcze {strikes_left} razy") }
+}
+
+pub fn slipped(cents: f64) -> String {
+    format!("Struna sama przesunęła się o {} centa.", signed(cents, 1))
+}
+
+pub fn whole_title(key: KeyIndex) -> String {
+    format!("{}, cały klawisz", key_name(key))
+}
+
+pub fn check(c: Check) -> String {
+    let spread = match c.spread {
+        Spread::OneString => String::new(),
+        Spread::Cents(s) => format!(", rozjazd {}", number(s, 1)),
+        Spread::Unresolved(limit) => format!(", rozjazd poniżej {}", number(limit, 1)),
+    };
+    format!("{} centa{spread}", signed(c.offset_cents, 1))
+}
+
+pub fn key_passed(c: Check) -> String {
+    format!("{} gotowy: {}.", key_name(c.key), check(c))
 }
 
 pub fn strings_done(done: usize, total: usize) -> String {

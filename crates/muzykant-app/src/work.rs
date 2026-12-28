@@ -2,7 +2,8 @@
 //! mutes have been confirmed, and what is worth saving.
 
 use muzykant_core::{
-    KeyIndex, StringIndex, TargetCurve,
+    KeyIndex, Measurement, StringIndex, TargetCurve,
+    diagnosis::{Spread, Verdict, verdict},
     tuning::{Guard, Order, Task, UNISON_TOLERANCE_CENTS, key_order, string_tasks},
 };
 use muzykant_store::{Action, Piano};
@@ -24,6 +25,24 @@ enum Ear {
     Open,
 }
 
+/// All strings of a key together, as they will be played. It says how the key is, never
+/// which string is off.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Check {
+    pub key: KeyIndex,
+    pub offset_cents: f64,
+    pub spread: Spread,
+}
+
+#[derive(Clone, Debug)]
+struct Whole {
+    key: KeyIndex,
+    of: u8,
+    /// Where to look for the next string.
+    from: usize,
+    failed: Option<Check>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Work {
     pub piano: Piano,
@@ -32,6 +51,9 @@ pub struct Work {
     tasks: Vec<Task>,
     marks: Vec<Mark>,
     at: Option<usize>,
+    /// The key is being checked with its mutes out. Then there is no string in hand.
+    whole: Option<Whole>,
+    passed: Option<Check>,
     guard: Guard,
     from_hz: Option<f64>,
     ear: Ear,
@@ -62,6 +84,8 @@ impl Work {
             tasks,
             marks,
             at: None,
+            whole: None,
+            passed: None,
             guard,
             from_hz: None,
             ear: Ear::Closed,
@@ -77,6 +101,7 @@ impl Work {
 
     fn enter(&mut self, at: Option<usize>) {
         self.at = at;
+        self.whole = None;
         self.from_hz = None;
         self.ear = Ear::Closed;
         if at.is_some() {
@@ -84,7 +109,30 @@ impl Work {
         }
     }
 
-    /// `None` when every string is done or skipped.
+    /// The key in hand; `None` when there is nothing left to do.
+    pub fn key(&self) -> Option<KeyIndex> {
+        self.whole.as_ref().map(|w| w.key).or(self.task().map(|t| t.key))
+    }
+
+    pub fn sounding(&self) -> u8 {
+        self.whole.as_ref().map_or(1, |w| w.of)
+    }
+
+    pub fn is_whole(&self) -> bool {
+        self.whole.is_some()
+    }
+
+    /// Why the whole key did not pass.
+    pub fn failed(&self) -> Option<Check> {
+        self.whole.as_ref().and_then(|w| w.failed)
+    }
+
+    /// The last key that passed, until the next string is begun.
+    pub fn passed(&self) -> Option<Check> {
+        self.passed
+    }
+
+    /// `None` when every string is done or skipped, or when a whole key is being checked.
     pub fn task(&self) -> Option<&Task> {
         self.at.map(|i| &self.tasks[i])
     }
@@ -102,7 +150,7 @@ impl Work {
 
     /// Unisons follow the first string. Without one, each string follows the curve.
     pub fn target_hz(&self) -> f64 {
-        let curve = self.task().map_or(self.curve.a4_hz, |t| self.curve.f1_hz(t.key));
+        let curve = self.key().map_or(self.curve.a4_hz, |k| self.curve.f1_hz(k));
         self.reference_hz().unwrap_or(curve)
     }
 
@@ -117,11 +165,17 @@ impl Work {
 
     /// `None` while the mutes are not confirmed.
     pub fn order(&self) -> Option<Order> {
-        (self.ear != Ear::Closed).then(|| self.guard.order())
+        let order = if self.is_whole() { Order::Strike } else { self.guard.order() };
+        (self.ear != Ear::Closed).then_some(order)
     }
 
     pub fn is_stopped(&self) -> bool {
         matches!(self.guard.order(), Order::Stop(_))
+    }
+
+    /// How far the string has just moved by itself.
+    pub fn slipped_cents(&self) -> Option<f64> {
+        self.guard.slipped_cents()
     }
 
     /// The user has set the mutes, or has checked the pin after a stop.
@@ -129,6 +183,7 @@ impl Work {
         if self.is_stopped() {
             self.guard.resume();
         }
+        self.passed = None;
         self.ear = Ear::Waiting;
     }
 
@@ -149,7 +204,7 @@ impl Work {
         let stopped = match self.guard.on_strike(f1_hz) {
             Order::Done => None,
             Order::Stop(reason) => Some(reason),
-            Order::Strike | Order::Turn { .. } => return None,
+            Order::Strike | Order::Turn { .. } | Order::Hold { .. } => return None,
         };
         let task = self.tasks[at];
         let action = Action {
@@ -162,15 +217,61 @@ impl Work {
         };
         if let (None, Some(hz)) = (stopped, f1_hz) {
             self.marks[at] = Mark::Done(hz);
-            self.enter(self.next_open(at));
+            self.leave(at);
         }
         Some(action)
     }
 
+    /// After the last string of a key the mutes come out and the key is heard as a whole.
+    /// A key with a skipped string is not finished, so there is nothing to check.
+    fn leave(&mut self, at: usize) {
+        let Task { key, of, .. } = self.tasks[at];
+        let mut marks = self.tasks.iter().zip(&self.marks).filter(|(t, _)| t.key == key);
+        if of > 1 && marks.all(|(_, m)| matches!(m, Mark::Done(_))) {
+            self.enter(None);
+            self.whole = Some(Whole { key, of, from: at, failed: None });
+        } else {
+            self.enter(self.next_open(at));
+        }
+    }
+
+    /// Takes a strike of the whole key and goes on when it is in tune. `false` when nobody
+    /// has asked for it, so it must not be saved.
+    pub fn on_whole(&mut self, m: &Measurement) -> bool {
+        let Some(whole) = &mut self.whole else { return false };
+        if self.ear != Ear::Open || m.key != whole.key {
+            return false;
+        }
+        let check = Check {
+            key: m.key,
+            offset_cents: self.curve.offset_cents(m.key, m.f1_hz),
+            spread: Spread::of(&m.chorus),
+        };
+        // Strings too close to be told apart have each been measured alone, so that is fine.
+        if verdict(check.offset_cents, check.spread) == Verdict::OutOfTolerance {
+            whole.failed = Some(check);
+        } else {
+            let from = whole.from;
+            self.enter(self.next_open(from));
+            self.passed = Some(check);
+        }
+        true
+    }
+
+    /// Tunes the strings of a key that did not pass once more.
+    pub fn redo(&mut self) {
+        if let Some(check) = self.failed() {
+            self.go_to(check.key);
+        }
+    }
+
+    /// Leaves the string, or the check of the whole key.
     pub fn skip(&mut self) {
         if let Some(at) = self.at {
             self.marks[at] = Mark::Skipped;
             self.enter(self.next_open(at));
+        } else if let Some(whole) = &self.whole {
+            self.enter(self.next_open(whole.from));
         }
     }
 
@@ -208,7 +309,7 @@ impl Work {
 mod tests {
     use super::*;
     use crate::state::Form;
-    use muzykant_core::{shift_cents, tuning::StopReason};
+    use muzykant_core::{Chorus, DSP_VERSION, shift_cents, tuning::StopReason};
 
     fn work(done: &[(KeyIndex, StringIndex, f64)]) -> Work {
         let piano = Piano { id: 1, profile: Form::new(440.0).profile() };
@@ -218,6 +319,81 @@ mod tests {
     fn strike(w: &mut Work, cents: f64) -> Option<Action> {
         w.on_onset();
         w.on_strike(Some(shift_cents(w.target_hz(), cents)))
+    }
+
+    /// A strike with the mutes out. Strings in cents around the middle one.
+    fn whole(w: &mut Work, cents: f64, strings: &[f64]) -> bool {
+        let key = w.key().unwrap();
+        let f1_hz = shift_cents(w.curve.f1_hz(key), cents);
+        w.on_onset();
+        w.on_whole(&Measurement {
+            key,
+            f1_hz,
+            b: None,
+            uncertainty_cents: 0.1,
+            confidence: 0.9,
+            partials: Vec::new(),
+            chorus: Chorus {
+                sounding: w.sounding(),
+                pitches_hz: strings.iter().map(|c| shift_cents(f1_hz, *c)).collect(),
+                resolution_cents: 2.0,
+            },
+            dsp_version: DSP_VERSION,
+        })
+    }
+
+    /// Tunes the three strings of A4 without a single turn.
+    fn a4_done() -> Work {
+        let mut w = work(&[]);
+        w.go_to(KeyIndex::A4);
+        for _ in 0..3 {
+            w.confirm();
+            strike(&mut w, 0.0).unwrap();
+        }
+        w
+    }
+
+    #[test]
+    fn a_finished_key_is_heard_as_a_whole() {
+        let mut w = a4_done();
+        assert_eq!((w.task(), w.key(), w.sounding()), (None, Some(KeyIndex::A4), 3));
+        assert!(!whole(&mut w, 0.0, &[]), "the mutes are still in");
+        w.confirm();
+        assert!(whole(&mut w, 0.4, &[]));
+        assert_eq!((at(&w), w.sounding(), w.order()), ((50, 2), 1, None));
+        let passed = w.passed().unwrap();
+        assert_eq!((passed.key, passed.spread), (KeyIndex::A4, Spread::Unresolved(2.0)));
+    }
+
+    #[test]
+    fn a_key_that_moved_is_tuned_again_or_left() {
+        for (cents, strings) in [(-2.6, &[][..]), (0.0, &[-1.0, 0.0, 0.8][..])] {
+            let mut w = a4_done();
+            w.confirm();
+            assert!(whole(&mut w, cents, strings));
+            assert!(w.failed().is_some() && w.passed().is_none());
+            let mut left = w.clone();
+            left.skip();
+            assert_eq!(at(&left), (50, 2));
+            // Another strike may show that it was only a bad one.
+            let mut again = w.clone();
+            assert!(whole(&mut again, 0.0, &[]));
+            assert_eq!(at(&again), (50, 2));
+            w.redo();
+            assert_eq!((at(&w), w.is_whole(), w.order()), ((49, 2), false, None));
+        }
+    }
+
+    #[test]
+    fn a_key_with_a_skipped_string_is_not_checked() {
+        let mut w = work(&[]);
+        w.go_to(KeyIndex::A4);
+        w.skip();
+        for _ in 0..2 {
+            w.confirm();
+            strike(&mut w, 0.0).unwrap();
+        }
+        assert_eq!((w.is_whole(), at(&w)), (false, (50, 2)));
     }
 
     fn at(w: &Work) -> (u8, u8) {
@@ -283,8 +459,12 @@ mod tests {
         for _ in 0..w.total() {
             w.confirm();
             strike(&mut w, 0.0).unwrap();
+            if w.is_whole() {
+                w.confirm();
+                assert!(whole(&mut w, 0.0, &[]));
+            }
         }
-        assert_eq!((w.task(), w.done()), (None, w.total()));
+        assert_eq!((w.key(), w.done()), (None, w.total()));
         w.reopen(first.key, first.string);
         assert_eq!(w.task(), Some(&first));
     }
