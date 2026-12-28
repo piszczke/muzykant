@@ -95,6 +95,7 @@ impl App {
                     s.go_to(key);
                 }
                 if let (Screen::Tune, Some(w)) = (self.state.screen, &mut self.state.work) {
+                    self.state.notice = (!w.has(key)).then(|| i18n::NOT_IN_JOB.into());
                     w.go_to(key);
                     self.follow_work();
                 } else {
@@ -346,7 +347,8 @@ impl App {
         for (key, _, hz) in done {
             state.offsets[key.slot()] = Some(curve.offset_cents(*key, *hz));
         }
-        state.work = Some(Work::new(piano, run, curve, done));
+        let states = state.summary.as_ref().map_or(&[][..], |d| &d.keys);
+        state.work = Some(Work::new(piano, run, curve, state.job, states, done));
         state.screen = Screen::Tune;
         if new_pitch {
             self.start(ctx, self.state.source.clone());

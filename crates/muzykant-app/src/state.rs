@@ -13,6 +13,7 @@ use muzykant_core::{
     KeyIndex, KeyRange, Measurement, Rejection, StringMap, TargetCurve, cents_between,
     diagnosis::Diagnosis,
     display::{COLUMNS, SpectrumRow, ZOOM_COLUMNS},
+    job::Job,
 };
 use muzykant_store::{NewPiano, Piano, Settings};
 
@@ -122,6 +123,8 @@ pub struct State {
     /// Last key saved in this session and its offset.
     pub last_saved: Option<(KeyIndex, f64)>,
     pub summary: Option<Box<Diagnosis>>,
+    /// What is to be tuned; chosen before the work begins.
+    pub job: Job,
     pub checks: [bool; i18n::CHECKLIST.len()],
     pub work: Option<Work>,
     pub key: KeyIndex,
@@ -194,6 +197,7 @@ impl State {
             session: None,
             last_saved: None,
             summary: None,
+            job: Job::default(),
             checks: Default::default(),
             work: None,
             key,
@@ -255,8 +259,12 @@ impl State {
         self.forget_reading();
     }
 
-    /// Neighbour of the chosen key, if the keyboard goes that far.
+    /// Neighbour of the chosen key, if the keyboard goes that far. While tuning, only keys
+    /// that are to be tuned count.
     pub fn neighbour(&self, by: i16) -> Option<KeyIndex> {
+        if let (Screen::Tune, Some(w)) = (self.screen, &self.work) {
+            return w.neighbour(self.key, by);
+        }
         self.key.offset(by).filter(|k| self.map.keys.contains(*k))
     }
 
