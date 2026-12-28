@@ -186,7 +186,8 @@ pub fn checklist(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
 pub fn tuning_bar(ui: &mut Ui, state: &State, work: &Work, intents: &mut Vec<Intent>) {
     let progress = i18n::strings_done(work.done(), work.total());
     ui.label(text(progress, theme::BODY, theme::TEXT));
-    if work.task().is_some() && ui.button(i18n::SKIP_STRING).clicked() {
+    let skip = if work.is_whole() { i18n::SKIP_CHECK } else { i18n::SKIP_STRING };
+    if work.key().is_some() && ui.button(skip).clicked() {
         intents.push(Intent::SkipString);
     }
     if ui.button(i18n::END_TUNING).clicked() {
@@ -204,8 +205,37 @@ pub fn tuning_bar(ui: &mut Ui, state: &State, work: &Work, intents: &mut Vec<Int
 }
 
 /// One order at a time, readable with both hands on the lever.
+/// The key with its mutes out. It names no string, because one microphone cannot tell.
+fn whole(ui: &mut Ui, state: &State, work: &Work, intents: &mut Vec<Intent>) {
+    let Some(key) = work.key() else { return };
+    ui.label(text(i18n::whole_title(key), theme::VALUE, theme::TEXT));
+    if let Some(check) = work.failed() {
+        ui.label(text(i18n::KEY_MOVED, theme::VERB, theme::HIGH));
+        ui.label(text(i18n::check(check), theme::VALUE, theme::TEXT));
+        ui.label(text(i18n::KEY_MOVED_HELP, theme::BODY, theme::MUTED));
+        if ui.button(i18n::REDO_KEY).clicked() {
+            intents.push(Intent::RedoKey);
+        }
+    } else if work.order().is_none() {
+        ui.label(text(i18n::MUTES_OUT, theme::ORDER, theme::TEXT));
+        ui.label(text(i18n::WHOLE_HELP, theme::BODY, theme::MUTED));
+        if ui.button(i18n::MUTES_ARE_OUT).clicked() {
+            intents.push(Intent::Confirm);
+        }
+    } else {
+        ui.label(text(i18n::STRIKE_ONLY, theme::ORDER, theme::TEXT));
+        ui.label(text(i18n::WHOLE_HELP, theme::BODY, theme::MUTED));
+    }
+    if let Some(r) = state.rejection.filter(|_| work.order().is_some()) {
+        ui.label(text(i18n::rejection(r), theme::BODY, theme::HIGH));
+    }
+}
+
 pub fn action(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
     let Some(work) = &state.work else { return };
+    if work.is_whole() {
+        return whole(ui, state, work, intents);
+    }
     let Some(task) = work.task() else {
         ui.label(text(i18n::TUNING_DONE, theme::VERB, theme::IN_TUNE));
         ui.label(text(i18n::TUNING_DONE_HELP, theme::BODY, theme::TEXT));
@@ -221,6 +251,9 @@ pub fn action(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
             (verb, theme::TEXT, None, Some(i18n::MUTES_READY))
         }
         Some(Order::Strike | Order::Done) => (i18n::STRIKE_ONLY, theme::TEXT, None, None),
+        Some(Order::Hold { strikes_left }) => {
+            (i18n::STRIKE_FIRMLY, theme::IN_TUNE, Some(i18n::hold(strikes_left)), None)
+        }
         Some(Order::Turn { op, step_cents, left_cents }) => {
             let (verb, color) = match op {
                 Op::Tighten => (i18n::TIGHTEN, theme::LOW),
@@ -241,7 +274,17 @@ pub fn action(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
     ui.label(text(verb, theme::ORDER, color));
     if let Some(detail) = detail {
         ui.label(text(detail, theme::VALUE, theme::TEXT));
-        ui.label(text(i18n::THEN_STRIKE, theme::BODY, theme::TEXT));
+        let then = match work.order() {
+            Some(Order::Hold { .. }) => i18n::HOLD_HELP,
+            _ => i18n::THEN_STRIKE,
+        };
+        ui.label(text(then, theme::BODY, theme::TEXT));
+    }
+    if let Some(cents) = work.slipped_cents().filter(|_| work.order().is_some()) {
+        ui.label(text(i18n::slipped(cents), theme::BODY, theme::HIGH));
+    }
+    if let Some(check) = work.passed() {
+        ui.label(text(i18n::key_passed(check), theme::BODY, theme::IN_TUNE));
     }
     if let Some(r) = state.rejection.filter(|_| work.order().is_some()) {
         ui.label(text(i18n::rejection(r), theme::BODY, theme::HIGH));

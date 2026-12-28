@@ -101,7 +101,7 @@ Liczbę klawiszy (88, 85, 76, 73, 61, 49 lub własny zakres) wybierasz na górny
 
 Przycisk „Diagnoza” prowadzi przez 88 klawiszy i zapisuje każdy odczyt od razu, więc można przerwać i wrócić. Dane leżą w `%LOCALAPPDATA%\muzykant` (Windows) albo `~/.local/share/muzykant` (Linux); inny folder podasz przez `--db`. Ten sam folder czyta `muzykant-cli report --db`.
 
-Po diagnozie przycisk „Strojenie” prowadzi struna po strunie: ustaw kliny, uderz, naciągnij lub poluzuj, uderz znowu. Gdy struna nie reaguje albo idzie w złą stronę, apka każe przerwać. Na pianinie próbnym kołek obracasz przyciskiem „Próbne: obróć kołek”. **Progi bezpieczeństwa sprawdzono tylko w syntezie** ([ADR 0005](docs/adr/0005-straznik-i-limity.md)), więc nie strój jeszcze według nich prawdziwego pianina.
+Po diagnozie przycisk „Strojenie” prowadzi struna po strunie: ustaw kliny, uderz, naciągnij lub poluzuj, uderz znowu. Nastrojona struna przechodzi próbę: dwa mocne uderzenia bez dotykania klucza. Po ostatniej strunie wyjmujesz kliny, a apka sprawdza cały klawisz ([ADR 0007](docs/adr/0007-proba-trzymania.md)). Gdy struna nie reaguje albo idzie w złą stronę, apka każe przerwać. Na pianinie próbnym kołek obracasz przyciskiem „Próbne: obróć kołek”. **Progi bezpieczeństwa sprawdzono tylko w syntezie** ([ADR 0005](docs/adr/0005-straznik-i-limity.md)), więc nie strój jeszcze według nich prawdziwego pianina.
 
 Plik `.exe` dla Windows buduje się w WSL (potrzebny `mingw-w64`):
 

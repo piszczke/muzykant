@@ -12,7 +12,10 @@ use eframe::egui::{
     self, Align, Align2, Color32, ComboBox, CornerRadius, DragValue, Layout, PopupCloseBehavior,
     Rect, RichText, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
 };
-use muzykant_core::{KeyIndex, KeyRange};
+use muzykant_core::{
+    KeyIndex, KeyRange,
+    diagnosis::{SPREAD_TOLERANCE_CENTS, Spread},
+};
 
 const HEADER: f32 = 52.0;
 const SPECTRUM: f32 = 130.0;
@@ -308,13 +311,19 @@ fn verdict(ui: &mut Ui, state: &State) {
         let dim = |c: Color32| if r.stale { c.gamma_multiply(0.5) } else { c };
         let color = theme::offset_color(r.cents, theme::TOLERANCE_CENTS);
         let in_tune = r.cents.abs() <= theme::TOLERANCE_CENTS;
-        let verb = match (in_tune, r.cents < 0.0) {
-            (true, _) => i18n::IN_TUNE,
-            (_, true) => i18n::TOO_LOW,
-            _ => i18n::TOO_HIGH,
+        // The right pitch on average is not enough when the strings disagree.
+        let apart = match state.settled.as_ref().map(|m| Spread::of(&m.chorus)) {
+            Some(Spread::Cents(c)) if in_tune && c > SPREAD_TOLERANCE_CENTS => Some(c),
+            _ => None,
+        };
+        let (verb, color, cents) = match (apart, in_tune, r.cents < 0.0) {
+            (Some(c), ..) => (i18n::STRINGS_APART, theme::HIGH, c),
+            (_, true, _) => (i18n::IN_TUNE, color, r.cents),
+            (_, _, true) => (i18n::TOO_LOW, color, r.cents),
+            _ => (i18n::TOO_HIGH, color, r.cents),
         };
         ui.label(text(verb, theme::VERB, dim(color)));
-        ui.label(text(i18n::by_cents(r.cents), theme::VALUE, dim(theme::TEXT)));
+        ui.label(text(i18n::by_cents(cents), theme::VALUE, dim(theme::TEXT)));
     } else {
         let verb = if state.rejection.is_some() { i18n::NO_READING } else { i18n::STRIKE_KEY };
         ui.label(text(verb, theme::VERB, theme::TEXT));
@@ -405,6 +414,10 @@ fn keys_pressed(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
     let confirms = state.tuned().is_some_and(|w| w.order().is_none() || w.is_stopped());
     if confirms && ui.input(|i| i.key_pressed(egui::Key::Space)) {
         intents.push(Intent::Confirm);
+    } else if state.tuned().is_some_and(|w| w.failed().is_some())
+        && ui.input(|i| i.key_pressed(egui::Key::Space))
+    {
+        intents.push(Intent::RedoKey);
     }
     if by != 0 {
         intents.extend(state.neighbour(by).map(Intent::SelectKey));

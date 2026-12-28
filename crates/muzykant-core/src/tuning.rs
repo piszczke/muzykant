@@ -25,6 +25,10 @@ pub const MAX_DEAD_STRIKES: u32 = 2;
 pub const MAX_BLIND_STRIKES: u32 = 1;
 /// A move this far the wrong way means the wrong direction or the wrong pin.
 pub const MAX_WRONG_WAY_CENTS: f64 = 2.0;
+/// Firm strikes a turned string has to survive, hands off the lever (ADR 0007).
+pub const HOLD_STRIKES: u32 = 2;
+/// A string that moves further than this between them is still settling.
+pub const HOLD_DRIFT_CENTS: f64 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -109,6 +113,10 @@ pub enum Order {
         /// How far the target is; more than the step when the way is split.
         left_cents: f64,
     },
+    /// In tune, but the pin was turned: strike firmly without touching the lever.
+    Hold {
+        strikes_left: u32,
+    },
     Done,
     /// Take the hand off the lever. Holds until [`Guard::resume`].
     Stop(StopReason),
@@ -125,6 +133,9 @@ pub struct Guard {
     answered: bool,
     dead: u32,
     blind: u32,
+    /// A pin nobody has touched has nothing to prove.
+    turned: bool,
+    slipped_cents: Option<f64>,
     order: Order,
 }
 
@@ -137,6 +148,8 @@ impl Guard {
             answered: false,
             dead: 0,
             blind: 0,
+            turned: false,
+            slipped_cents: None,
             order: Order::Strike,
         }
     }
@@ -148,13 +161,20 @@ impl Guard {
     /// The user has checked the pin and the mutes. Starts over with a strike, so nothing
     /// is turned before the string has been heard again.
     pub fn resume(&mut self) {
-        *self = Self::new(self.target_hz, self.tolerance_cents);
+        // Whatever made it stop, the lever has been on some pin.
+        *self = Self { turned: true, ..Self::new(self.target_hz, self.tolerance_cents) };
+    }
+
+    /// How far the string moved by itself when it was being checked, if it just did.
+    pub fn slipped_cents(&self) -> Option<f64> {
+        self.slipped_cents
     }
 
     /// Reading of a strike, or `None` when it was rejected.
     pub fn on_strike(&mut self, f1_hz: Option<f64>) -> Order {
         if !matches!(self.order, Order::Stop(_)) {
             self.order = self.judge(f1_hz);
+            self.turned |= matches!(self.order, Order::Turn { .. });
         }
         self.order
     }
@@ -166,7 +186,7 @@ impl Guard {
             let turning = matches!(self.order, Order::Turn { .. });
             return if turning && self.blind > MAX_BLIND_STRIKES {
                 Order::Stop(StopReason::Blind)
-            } else if turning {
+            } else if turning || matches!(self.order, Order::Hold { .. }) {
                 self.order
             } else {
                 Order::Strike
@@ -181,8 +201,22 @@ impl Guard {
         if cents < -MAX_TOTAL_UP_CENTS {
             return Order::Stop(StopReason::TooLow);
         }
-        if cents.abs() <= self.tolerance_cents {
-            return Order::Done;
+        let holding = match self.order {
+            Order::Hold { strikes_left } => Some(strikes_left),
+            _ => None,
+        };
+        let in_tune = cents.abs() <= self.tolerance_cents;
+        let drift = before.filter(|_| holding.is_some()).map(|b| cents - b);
+        self.slipped_cents = drift.filter(|d| !in_tune || d.abs() > HOLD_DRIFT_CENTS);
+        if in_tune {
+            return match holding {
+                _ if !self.turned => Order::Done,
+                Some(left) if self.slipped_cents.is_none() && left <= 1 => Order::Done,
+                Some(left) if self.slipped_cents.is_none() => {
+                    Order::Hold { strikes_left: left - 1 }
+                }
+                _ => Order::Hold { strikes_left: HOLD_STRIKES },
+            };
         }
         if let (Order::Turn { op, step_cents, .. }, Some(before)) = (self.order, before) {
             let moved = match op {
@@ -288,7 +322,42 @@ mod tests {
         assert_eq!(g.order(), Order::Strike);
         assert_eq!(g.on_strike(None), Order::Strike);
         assert_eq!(turn(strike(&mut g, -6.4)).0, Op::Tighten);
-        assert_eq!(strike(&mut g, -0.5), Order::Done);
+        assert_eq!(strike(&mut g, -0.5), Order::Hold { strikes_left: HOLD_STRIKES });
+    }
+
+    #[test]
+    fn a_turned_string_has_to_survive_firm_strikes() {
+        let mut g = guard(-6.0);
+        assert_eq!(strike(&mut g, 0.1), Order::Hold { strikes_left: 2 });
+        assert_eq!(strike(&mut g, 0.0), Order::Hold { strikes_left: 1 });
+        // A strike that could not be read proves nothing either way.
+        assert_eq!(g.on_strike(None), Order::Hold { strikes_left: 1 });
+        assert_eq!(strike(&mut g, 0.1), Order::Done);
+        // Nobody has turned this one.
+        assert_eq!(guard(0.3).order(), Order::Done);
+    }
+
+    #[test]
+    fn a_string_that_slips_is_tuned_again() {
+        let mut g = guard(-6.0);
+        strike(&mut g, 0.6);
+        // Still in tune, but on the move, so the count starts again.
+        assert_eq!(strike(&mut g, -0.4), Order::Hold { strikes_left: HOLD_STRIKES });
+        assert!((g.slipped_cents().unwrap() + 1.0).abs() < 1e-6);
+        assert_eq!(strike(&mut g, -0.5), Order::Hold { strikes_left: 1 });
+        assert_eq!(g.slipped_cents(), None);
+        assert_eq!(turn(strike(&mut g, -3.0)).0, Op::Tighten);
+        assert!((g.slipped_cents().unwrap() + 2.5).abs() < 1e-6);
+        // Slipping is not the answer to a turn, so it does not count as the wrong way.
+        assert_eq!(strike(&mut g, 0.0), Order::Hold { strikes_left: HOLD_STRIKES });
+    }
+
+    #[test]
+    fn a_stop_does_not_excuse_a_string_from_the_check() {
+        let mut g = guard(-12.0);
+        assert_eq!(strike(&mut g, 9.0), Order::Stop(StopReason::TooHigh));
+        g.resume();
+        assert_eq!(strike(&mut g, 0.0), Order::Hold { strikes_left: HOLD_STRIKES });
     }
 
     #[test]
@@ -322,7 +391,7 @@ mod tests {
         let mut g = guard(15.0);
         assert_eq!(turn(g.order()), (Op::Loosen, turn(g.order()).1));
         turn(strike(&mut g, 9.5));
-        assert_eq!(strike(&mut g, 0.3), Order::Done);
+        assert_eq!(strike(&mut g, 0.3), Order::Hold { strikes_left: HOLD_STRIKES });
     }
 
     #[test]

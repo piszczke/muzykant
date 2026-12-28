@@ -93,6 +93,17 @@ fn too_low() {
 }
 
 #[test]
+fn right_pitch_with_strings_apart_is_not_in_tune() {
+    let mut s = state(40);
+    strike(&mut s, &[-9.0, 0.0, 9.0]);
+    assert!(offset(&s).abs() < 2.0);
+    let mut h = window(s);
+    assert!(h.query_by_label(i18n::IN_TUNE).is_none());
+    h.get_by_label(i18n::STRINGS_APART);
+    h.snapshot("strings_apart");
+}
+
+#[test]
 fn in_tune() {
     let mut s = state(49);
     s.set_sounding(1);
@@ -280,6 +291,63 @@ fn stop_covers_the_order_until_confirmed() {
     h.key_press(Key::Space);
     h.run();
     assert_eq!(h.state().intents, [Intent::Confirm]);
+}
+
+#[test]
+fn a_tuned_string_is_checked_with_firm_strikes() {
+    let mut h = window(tuning(&[-6.0, 0.4]));
+    h.get_by_label(i18n::STRIKE_FIRMLY);
+    h.snapshot("action_hold");
+    let h = window(tuning(&[-6.0, 0.4, -1.6]));
+    h.get_by_label(i18n::TIGHTEN);
+    h.get_by_label_contains("Struna sama przesunęła się");
+}
+
+/// All three strings of A4 are done, the mutes are out and the key is struck.
+fn whole(strings_cents: &[f64]) -> State {
+    let mut s = tuning(&[0.0]);
+    let work = s.work.as_mut().unwrap();
+    for _ in 0..2 {
+        work.confirm();
+        work.on_onset();
+        work.on_strike(Some(work.target_hz())).unwrap();
+    }
+    s.set_sounding(3);
+    if !strings_cents.is_empty() {
+        s.work.as_mut().unwrap().confirm();
+        strike(&mut s, strings_cents);
+        let heard = s.settled.clone().unwrap();
+        let work = s.work.as_mut().unwrap();
+        work.on_onset();
+        assert!(work.on_whole(&heard));
+    }
+    s
+}
+
+#[test]
+fn a_finished_key_is_checked_without_mutes() {
+    let mut h = window(whole(&[]));
+    h.get_by_label(i18n::MUTES_OUT);
+    h.key_press(Key::Space);
+    h.run();
+    assert_eq!(h.state().intents, [Intent::Confirm]);
+}
+
+#[test]
+fn a_key_that_moved_is_tuned_again() {
+    let mut h = window(whole(&[-9.0, 0.0, 9.0]));
+    h.get_by_label(i18n::KEY_MOVED);
+    h.snapshot("key_moved");
+    h.key_press(Key::Space);
+    h.run();
+    assert_eq!(h.state().intents, [Intent::RedoKey]);
+}
+
+#[test]
+fn a_key_that_passed_is_reported_with_the_next_one() {
+    let mut h = window(whole(&[0.1, 0.0, -0.1]));
+    h.get_by_label_contains("a¹ gotowy");
+    h.snapshot("key_passed");
 }
 
 #[test]
