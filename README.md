@@ -9,7 +9,7 @@ Stroik do pianina w Ruście. Mierzy 88 klawiszy, liczy krzywą docelową dla kon
 
 *Zrzut z prototypu, na danych syntetycznych.*
 
-> **Status: początek prac.** Stroika do użycia na instrumencie jeszcze nie ma. Działa pomiar nagrań WAV z wiersza poleceń, sprawdzony na dźwiękach syntetycznych, ale nie na prawdziwym pianinie.
+> **Status: początek prac.** Stroika do użycia na instrumencie jeszcze nie ma. Działa pomiar nagrań WAV z wiersza poleceń i okno miernika: widmo, wodospad, igła i zbliżenie na struny. Całość sprawdzona na dźwiękach syntetycznych, ale nie na prawdziwym pianinie.
 
 ## Dlaczego nie zwykły stroik
 
@@ -33,7 +33,7 @@ Cel dokładności: p95 błędu poniżej 0,3 centa na dźwiękach syntetycznych p
 | [`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md) | Teoria, algorytmy, architektura, sprzęt, etapy i źródła |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Plan implementacji etapów 1–4 |
 | [`AGENTS.md`](AGENTS.md) | Zasady pracy z kodem, testy, commity |
-| `crates/` | Kod: pomiar (`core`), syntezator testowy (`synth`), zapis (`store`), wiersz poleceń (`cli`) |
+| `crates/` | Kod: pomiar (`core`), syntezator testowy (`synth`), zapis (`store`), wiersz poleceń (`cli`), okno (`app`) |
 | `lab/ui-prototype/` | Prototyp interfejsu w `egui` z wbudowanym syntezatorem |
 | `lab/physics.py` | Inharmoniczność, krzywa docelowa, obrót kołka, dudnienia |
 | `lab/sim.py` | Dokładność pomiaru jednej struny w szumie |
@@ -55,6 +55,25 @@ cargo run --release -p muzykant-cli -- bench                         # dokładno
 ```
 
 `--strings` to liczba strun, które brzmią, czyli nie są stłumione klinem.
+
+### Okno miernika
+
+Na Debianie i Ubuntu potrzebne są też `pkg-config` i `libasound2-dev`.
+
+```bash
+cargo run -p muzykant-app -- --input synth          # pianino próbne, bez mikrofonu
+cargo run -p muzykant-app -- --input a4.wav --key 49
+cargo run -p muzykant-app                           # domyślny mikrofon
+```
+
+Plik `.exe` dla Windows buduje się w WSL (potrzebny `mingw-w64`):
+
+```bash
+rustup target add x86_64-pc-windows-gnu            # raz
+cargo build --release --target x86_64-pc-windows-gnu -p muzykant-app
+```
+
+Pierwsze budowanie jest ciężkie. Przy 4 GB RAM ogranicz je do dwóch zadań (`CARGO_BUILD_JOBS=2`) i zostaw kilka GB wolnego na C:, bo tam rosną dysk i plik wymiany WSL.
 
 ### Symulacje
 

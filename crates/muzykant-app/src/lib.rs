@@ -1,0 +1,11 @@
+//! The tuner window. Sound comes in through [`input`], [`engine`] measures it on its
+//! own thread, and the views only draw what they are given.
+
+pub mod app;
+pub mod engine;
+pub mod i18n;
+pub mod input;
+pub mod state;
+pub mod theme;
+pub mod view;
+pub mod widgets;

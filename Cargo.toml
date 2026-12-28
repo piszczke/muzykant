@@ -17,9 +17,14 @@ muzykant-synth = { path = "crates/muzykant-synth" }
 muzykant-store = { path = "crates/muzykant-store" }
 anyhow = "1.0"
 clap = { version = "4.6", features = ["derive"] }
+cpal = "0.18"
+# Pinned: egui changes its API with every release, upgrades are a separate task.
+eframe = { version = "=0.38.1", default-features = false, features = ["accesskit", "default_fonts", "wayland", "wgpu", "x11"] }
+egui_kittest = { version = "=0.38.1", features = ["eframe", "snapshot", "wgpu"] }
 hound = "3.5"
 proptest = "1.12"
 realfft = "3.5"
+rtrb = "0.4"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tempfile = "3"

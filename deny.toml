@@ -9,6 +9,14 @@ unused-allowed-license = "allow"
 exceptions = [
     # Unicode tables inside serde_derive; build time only.
     { crate = "unicode-ident", allow = ["Unicode-3.0"] },
+    # Unicode tables and text handling inside egui.
+    { crate = "unicode-properties", allow = ["Unicode-3.0"] },
+    { crate = "yoke", allow = ["Unicode-3.0"] },
+    { crate = "yoke-derive", allow = ["Unicode-3.0"] },
+    { crate = "zerofrom", allow = ["Unicode-3.0"] },
+    { crate = "zerofrom-derive", allow = ["Unicode-3.0"] },
+    # Fonts bundled with egui. Releases must carry their license texts.
+    { crate = "epaint_default_fonts", allow = ["OFL-1.1", "Ubuntu-font-1.0"] },
 ]
 
 [bans]
