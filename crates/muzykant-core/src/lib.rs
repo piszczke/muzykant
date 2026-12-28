@@ -8,6 +8,7 @@ pub mod measure;
 pub mod sequence;
 mod spectrum;
 pub mod stream;
+pub mod tuning;
 pub mod units;
 
 pub use curve::{CURVE_VERSION, TargetCurve};
