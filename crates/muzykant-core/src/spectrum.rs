@@ -57,6 +57,11 @@ impl Spectrum {
         f64::from(self.ln[i])
     }
 
+    pub fn loudest_in(&self, lo_hz: f64, hi_hz: f64) -> f64 {
+        let (lo, hi) = self.bins(lo_hz, hi_hz);
+        self.ln[lo..=hi].iter().copied().fold(f32::NEG_INFINITY, f32::max).into()
+    }
+
     fn bins(&self, lo_hz: f64, hi_hz: f64) -> (usize, usize) {
         let last = self.ln.len() - 2;
         let lo = ((lo_hz / self.df).ceil().max(1.0) as usize).min(last);

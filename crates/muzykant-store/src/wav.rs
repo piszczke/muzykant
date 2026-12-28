@@ -14,6 +14,8 @@ pub enum WavError {
 pub struct Recording {
     pub sample_rate: u32,
     pub samples: Vec<f32>,
+    /// The other channel of a stereo file, for comparison.
+    pub other: Option<Vec<f32>>,
 }
 
 /// Reads one channel. In multichannel files the loudest one is taken, because
@@ -33,11 +35,14 @@ pub fn read(path: &Path) -> Result<Recording, WavError> {
         all.iter().skip(c).step_by(channels).map(|x| f64::from(*x).powi(2)).sum()
     };
     let loudest = (0..channels).max_by(|a, b| energy(*a).total_cmp(&energy(*b))).unwrap_or(0);
-    let samples: Vec<f32> = all.iter().skip(loudest).step_by(channels).copied().collect();
+    let channel =
+        |c: usize| -> Vec<f32> { all.iter().skip(c).step_by(channels).copied().collect() };
+    let samples = channel(loudest);
     if samples.is_empty() {
         return Err(WavError::Empty);
     }
-    Ok(Recording { sample_rate: spec.sample_rate, samples })
+    let other = (channels == 2).then(|| channel(1 - loudest));
+    Ok(Recording { sample_rate: spec.sample_rate, samples, other })
 }
 
 pub fn write(path: &Path, sample_rate: u32, samples: &[f32]) -> Result<(), WavError> {
@@ -84,6 +89,8 @@ mod tests {
             w.write_sample(v).unwrap();
         }
         w.finalize().unwrap();
-        assert_eq!(read(&path).unwrap().samples, [0.5, -0.5]);
+        let r = read(&path).unwrap();
+        assert_eq!(r.samples, [0.5, -0.5]);
+        assert_eq!(r.other.unwrap().len(), 2);
     }
 }

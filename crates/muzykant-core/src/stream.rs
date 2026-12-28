@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 
 const HOP_S: f64 = 0.01;
 /// The hammer blow: pitch is not defined yet.
-const ATTACK_S: f64 = 0.1;
+pub(crate) const ATTACK_S: f64 = 0.1;
 const LIVE_EVERY_S: f64 = 0.05;
 /// A strike must beat the loudest of the last 100 ms by this much, so that
 /// beating strings are not taken for new strikes.
@@ -81,6 +81,8 @@ pub struct Meter {
     /// Hop levels of the last three seconds, dBFS.
     levels: VecDeque<f64>,
     strike: Option<Strike>,
+    /// Only look for strikes, measure nothing.
+    onsets_only: bool,
 }
 
 impl Meter {
@@ -95,6 +97,7 @@ impl Meter {
             pending_clips: 0,
             levels: VecDeque::new(),
             strike: None,
+            onsets_only: false,
         }
     }
 
@@ -187,6 +190,10 @@ impl Meter {
             return;
         }
 
+        if self.onsets_only {
+            strike.settled = true;
+            return;
+        }
         let fit_len = (fit_window_s(self.request.key) * self.fs) as usize;
         let settle_len = if self.request.sounding > 1 {
             (chorus_window_s(self.request.key) * self.fs) as usize
@@ -211,6 +218,9 @@ impl Meter {
             return;
         };
         strike.settled = true;
+        if self.onsets_only {
+            return;
+        }
         let r = if strike.clipped {
             Err(Rejection::Clipped)
         } else {
@@ -234,4 +244,26 @@ impl Meter {
         self.finish(events);
         self.strike = None;
     }
+}
+
+/// The filter every measurement sees, for a whole recording at once.
+pub(crate) fn high_pass(samples: &[f32], sample_rate: f64) -> Vec<f32> {
+    let mut filter = HighPass::new(sample_rate);
+    samples.iter().map(|x| filter.run(f64::from(*x)) as f32).collect()
+}
+
+/// First sample of every strike in a recording.
+pub(crate) fn find_strikes(samples: &[f32], sample_rate: f64) -> Vec<usize> {
+    // The key does not matter: nothing is measured.
+    let mut meter = Meter::new(sample_rate, Request::new(crate::KeyIndex::A4, 440.0, 1));
+    meter.onsets_only = true;
+    let mut starts = Vec::new();
+    let mut events = Vec::new();
+    for (i, block) in samples.chunks(meter.hop).enumerate() {
+        meter.push(block, &mut events);
+        if events.drain(..).any(|e| matches!(e, MeterEvent::Onset)) {
+            starts.push(i * meter.hop);
+        }
+    }
+    starts
 }

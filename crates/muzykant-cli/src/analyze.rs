@@ -1,3 +1,4 @@
+use crate::set::{self, Set};
 use anyhow::{Context, bail};
 use muzykant_core::{
     KeyIndex, Measurement, Meter, MeterEvent, Rejection, Request, StringMap, cents_between,
@@ -10,8 +11,11 @@ pub struct Args {
     /// Plik WAV albo słowo `synth` (dźwięk próbny 6,4 centa poniżej równej temperacji).
     pub input: String,
     /// Numer klawisza 1–88 (A4 = 49).
-    #[arg(long)]
-    pub key: u8,
+    #[arg(long, required_unless_present = "set")]
+    pub key: Option<u8>,
+    /// Nagranie całego zestawu testowego zamiast jednego klawisza.
+    #[arg(long, conflicts_with = "key")]
+    pub set: Option<Set>,
     /// Ile strun brzmi. Domyślnie wszystkie struny klawisza.
     #[arg(long)]
     pub strings: Option<u8>,
@@ -44,7 +48,7 @@ fn samples(args: &Args, key: KeyIndex, sounding: u8) -> anyhow::Result<(u32, Vec
 }
 
 pub fn measure(args: &Args) -> anyhow::Result<Vec<Result<Measurement, Rejection>>> {
-    let key = KeyIndex::new(args.key).context("klawisz musi mieć numer od 1 do 88")?;
+    let key = args.key.and_then(KeyIndex::new).context("klawisz musi mieć numer od 1 do 88")?;
     let sounding = args.strings.unwrap_or_else(|| StringMap::default().strings(key));
     if !(1..=3).contains(&sounding) {
         bail!("liczba strun musi być od 1 do 3");
@@ -65,6 +69,9 @@ pub fn measure(args: &Args) -> anyhow::Result<Vec<Result<Measurement, Rejection>
 }
 
 pub fn run(args: &Args) -> anyhow::Result<()> {
+    if let Some(set) = args.set {
+        return set::run(set, args);
+    }
     let strikes = measure(args)?;
     if strikes.is_empty() {
         bail!("w nagraniu nie ma żadnego uderzenia");
@@ -98,6 +105,7 @@ fn print_measurement(m: &Measurement, a4: f64) {
         m.uncertainty_cents,
         m.confidence * 100.0
     );
+    println!("  partiale ponad szumem: {}", m.partials.len());
     println!("  względem równej temperacji: {et:+.2} centa (to nie jest cel strojenia)");
     match m.b {
         Some(b) => println!("  inharmoniczność B = {b:.2e}"),
@@ -135,7 +143,14 @@ mod tests {
     use super::*;
 
     fn args(input: &str, key: u8, strings: u8) -> Args {
-        Args { input: input.into(), key, strings: Some(strings), a4: 440.0, json: false }
+        Args {
+            input: input.into(),
+            key: Some(key),
+            set: None,
+            strings: Some(strings),
+            a4: 440.0,
+            json: false,
+        }
     }
 
     #[test]

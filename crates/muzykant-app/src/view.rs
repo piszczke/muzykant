@@ -1,0 +1,259 @@
+//! Layout of the meter screen.
+
+use crate::{
+    i18n,
+    input::Source,
+    screens,
+    state::{Intent, Screen, State},
+    theme, widgets,
+};
+use eframe::egui::{
+    self, Align, Align2, Color32, ComboBox, CornerRadius, Layout, Rect, RichText, Stroke,
+    StrokeKind, Ui, UiBuilder, pos2, vec2,
+};
+
+const HEADER: f32 = 52.0;
+const SPECTRUM: f32 = 84.0;
+
+pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
+    let mut intents = Vec::new();
+    let full = ui.max_rect();
+    ui.painter().rect_filled(full, 0.0, theme::BACKGROUND);
+    let area = full.shrink2(vec2(theme::MARGIN, 0.0));
+    let header = Rect::from_min_size(area.min, vec2(area.width(), HEADER));
+    child(ui, header, |ui| top_bar(ui, state, &mut intents));
+    let below = Rect::from_min_max(header.left_bottom(), area.max);
+    match state.screen {
+        Screen::Meter | Screen::Guide => {}
+        Screen::Profile => {
+            child(ui, below, |ui| screens::profile(ui, state, &mut intents));
+            return intents;
+        }
+        Screen::Summary => {
+            child(ui, below, |ui| screens::summary(ui, state));
+            return intents;
+        }
+    }
+
+    let cards_height = (full.height() * 0.28).clamp(200.0, 300.0);
+    let cards = Rect::from_min_max(
+        pos2(area.left(), full.bottom() - cards_height - theme::MARGIN * 0.8),
+        pos2(area.right(), full.bottom() - theme::MARGIN * 0.8),
+    );
+    let keys = Rect::from_min_max(
+        pos2(area.left(), cards.top() - widgets::KEYBOARD_HEIGHT - theme::GAP * 0.6),
+        pos2(area.right(), cards.top() - theme::GAP * 0.6),
+    );
+    let sound = Rect::from_min_max(header.left_bottom(), pos2(area.right(), keys.top() - 6.0));
+    picture(ui, sound, state);
+    if let Some(key) = widgets::keyboard(ui, keys, Some(state.key), &state.offsets) {
+        intents.push(Intent::SelectKey(key));
+    }
+    let [a, b, c] = columns(cards, [0.33, 0.38, 0.29]);
+    card(ui, a, |ui| verdict(ui, state));
+    card(ui, b, |ui| meter(ui, state));
+    card(ui, c, |ui| chorus(ui, state));
+    keys_pressed(ui, state, &mut intents);
+    intents
+}
+
+pub(crate) fn child<R>(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.scope_builder(UiBuilder::new().max_rect(rect), add).inner
+}
+
+fn columns<const N: usize>(rect: Rect, shares: [f32; N]) -> [Rect; N] {
+    let usable = rect.width() - theme::GAP * (N as f32 - 1.0);
+    let mut x = rect.left();
+    shares.map(|s| {
+        let r = Rect::from_min_size(pos2(x, rect.top()), vec2(usable * s, rect.height()));
+        x = r.right() + theme::GAP;
+        r
+    })
+}
+
+pub(crate) fn card(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui)) {
+    let radius = CornerRadius::same(theme::RADIUS);
+    ui.painter().rect_filled(rect, radius, theme::PANEL);
+    let border = Stroke::new(1.0, theme::LINE);
+    ui.painter().rect_stroke(rect, radius, border, StrokeKind::Inside);
+    child(ui, rect.shrink(theme::CARD_PADDING), add);
+}
+
+pub(crate) fn text(s: impl Into<String>, size: f32, color: Color32) -> RichText {
+    RichText::new(s).size(size).color(color)
+}
+
+fn top_bar(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
+    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        ui.label(text(i18n::APP, theme::TITLE, theme::TEXT));
+        ui.add_space(theme::GAP);
+        if matches!(state.screen, Screen::Profile | Screen::Summary) {
+            if ui.button(i18n::BACK).clicked() {
+                intents.push(Intent::Show(Screen::Meter));
+            }
+            return;
+        }
+        let step = |by: i16| state.key.offset(by);
+        for (sign, hint, by) in [("−", i18n::PREVIOUS_KEY, -1), ("+", i18n::NEXT_KEY, 1)] {
+            let button = ui.add_enabled(step(by).is_some(), egui::Button::new(sign));
+            button.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, step(by).is_some(), hint)
+            });
+            if button.on_hover_text(hint).clicked() {
+                intents.extend(step(by).map(Intent::SelectKey));
+            }
+        }
+        ui.add_space(theme::GAP);
+        if let (Screen::Guide, Some(session)) = (state.screen, &state.session) {
+            screens::guide_bar(ui, state, session, intents);
+        } else if ui.button(i18n::DIAGNOSIS).clicked() {
+            intents.push(Intent::Show(Screen::Profile));
+        }
+        let strings = state.map.strings(state.key);
+        if strings > 1 && state.screen == Screen::Meter {
+            ui.add_space(theme::GAP);
+            ui.label(text(i18n::SOUNDING, theme::BODY, theme::MUTED));
+            for n in 1..=strings {
+                if ui.selectable_label(state.sounding == n, n.to_string()).clicked() {
+                    intents.push(Intent::SetSounding(n));
+                }
+            }
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let picker = source_picker(ui, state, intents);
+            let label = ui.label(text(i18n::INPUT, theme::BODY, theme::MUTED));
+            picker.labelled_by(label.id);
+            if let Some(ms) = state.frame_p95_ms {
+                ui.label(text(i18n::frame_time(ms), theme::SMALL, theme::MUTED));
+            }
+            if state.dropouts > 0 {
+                ui.label(text(i18n::dropouts(state.dropouts), theme::SMALL, theme::HIGH));
+            }
+        });
+    });
+}
+
+fn source_picker(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) -> egui::Response {
+    ComboBox::from_id_salt("source")
+        .selected_text(state.source.label())
+        .width(190.0)
+        .show_ui(ui, |ui| {
+            let mut offer = vec![Source::Synth, Source::DefaultMicrophone];
+            offer.extend(state.microphones.iter().cloned().map(Source::Microphone));
+            if !offer.contains(&state.source) {
+                offer.push(state.source.clone());
+            }
+            for source in offer {
+                if ui.selectable_label(state.source == source, source.label()).clicked() {
+                    intents.push(Intent::SelectSource(source));
+                }
+            }
+        })
+        .response
+}
+
+fn picture(ui: &mut Ui, rect: Rect, state: &mut State) {
+    let top = Rect::from_min_size(rect.min, vec2(rect.width(), SPECTRUM.min(rect.height() * 0.3)));
+    let fall = Rect::from_min_max(pos2(rect.left(), top.bottom() + 3.0), rect.max);
+    widgets::spectrum(ui.painter(), top, &state.spectrum);
+    state.waterfall.show(ui, fall);
+    if let Some(notice) = &state.notice {
+        let p = ui.painter();
+        let galley = p.layout(
+            notice.clone(),
+            theme::font(theme::BODY + 2.0),
+            theme::TEXT,
+            rect.width() * 0.6,
+        );
+        let at = Align2::CENTER_CENTER.anchor_size(fall.center(), galley.size());
+        p.rect_filled(at.expand(theme::CARD_PADDING), theme::RADIUS as f32, theme::PANEL);
+        p.galley(at.min, galley, theme::TEXT);
+        widgets::describe(ui, at, "notice", notice);
+    }
+}
+
+fn verdict(ui: &mut Ui, state: &State) {
+    if state.screen == Screen::Guide
+        && state.session.as_ref().is_some_and(|s| s.current().is_none())
+    {
+        ui.label(text(i18n::ALL_DONE, theme::VALUE, theme::IN_TUNE));
+        return;
+    }
+    ui.label(text(i18n::key_name(state.key), theme::VALUE, theme::TEXT));
+    let fresh = state.reading.as_ref().filter(|r| !r.stale);
+    let old = state.reading.as_ref().filter(|r| r.stale);
+    if let Some(r) = fresh.or(old) {
+        let dim = |c: Color32| if r.stale { c.gamma_multiply(0.5) } else { c };
+        let color = theme::offset_color(r.cents, theme::TOLERANCE_CENTS);
+        let in_tune = r.cents.abs() <= theme::TOLERANCE_CENTS;
+        let verb = match (in_tune, r.cents < 0.0) {
+            (true, _) => i18n::IN_TUNE,
+            (_, true) => i18n::TOO_LOW,
+            _ => i18n::TOO_HIGH,
+        };
+        ui.label(text(verb, theme::VERB, dim(color)));
+        ui.label(text(i18n::by_cents(r.cents), theme::VALUE, dim(theme::TEXT)));
+    } else {
+        let verb = if state.rejection.is_some() { i18n::NO_READING } else { i18n::STRIKE_KEY };
+        ui.label(text(verb, theme::VERB, theme::TEXT));
+    }
+    let hint = match state.rejection {
+        Some(r) => i18n::rejection(r),
+        None if state.listening => i18n::LISTENING,
+        None if old.is_some() => i18n::LAST_READING,
+        None if state.curve.measured_keys == 0 => i18n::TYPICAL_CURVE,
+        None => i18n::OWN_CURVE,
+    };
+    ui.label(text(hint, theme::BODY, theme::MUTED));
+}
+
+fn meter(ui: &mut Ui, state: &State) {
+    let area = ui.max_rect();
+    let reading = state.reading.as_ref();
+    // Opacity shows how sure the reading is.
+    let opacity = reading
+        .map_or(0.0, |r| (0.35 + 0.65 * r.confidence as f32) * if r.stale { 0.4 } else { 1.0 });
+    let strobe = Rect::from_min_max(pos2(area.left(), area.bottom() - 12.0), area.max);
+    let label = pos2(area.center().x, strobe.top() - 16.0);
+    let dial = Rect::from_min_max(area.min, pos2(area.right(), label.y - 12.0));
+    widgets::needle(ui.painter(), dial, &state.needle, theme::TOLERANCE_CENTS, opacity);
+    widgets::strobe(ui.painter(), strobe, state.strobe_phase, opacity);
+    let value = reading.map_or(i18n::NO_READING.into(), |r| i18n::hz_and_cents(r.hz, r.cents));
+    let color = if opacity > 0.4 { theme::TEXT } else { theme::MUTED };
+    ui.painter().text(label, Align2::CENTER_CENTER, &value, theme::font(theme::BODY + 1.0), color);
+    widgets::describe(ui, area, "meter", &value);
+}
+
+fn chorus(ui: &mut Ui, state: &mut State) {
+    ui.label(text(i18n::CHORUS, theme::BODY, theme::MUTED));
+    let (mut marks, mut line) = (Vec::new(), String::new());
+    if let Some(m) = &state.settled {
+        let c = &m.chorus;
+        marks = c.pitches_hz.iter().map(|f| state.curve.offset_cents(m.key, *f)).collect();
+        line = match c.spread_cents() {
+            _ if c.sounding == 1 => i18n::ONE_STRING.into(),
+            Some(s) if c.is_resolved() => i18n::spread(s),
+            Some(s) => format!(
+                "{}. {}",
+                i18n::strings_visible(c.pitches_hz.len(), c.sounding),
+                i18n::spread(s)
+            ),
+            None => i18n::CHORUS_MERGED.into(),
+        };
+    }
+    let area = ui.available_rect_before_wrap();
+    let picture = Rect::from_min_max(area.min, pos2(area.right(), area.bottom() - 34.0));
+    widgets::zoom(ui, picture, &mut state.zoom, &marks);
+    let below = Rect::from_min_max(pos2(area.left(), picture.bottom() + 12.0), area.max);
+    child(ui, below, |ui| ui.label(text(line, theme::BODY, theme::TEXT)));
+}
+
+fn keys_pressed(ui: &Ui, state: &State, intents: &mut Vec<Intent>) {
+    let by = ui.input(|i| {
+        i16::from(i.key_pressed(egui::Key::ArrowRight))
+            - i16::from(i.key_pressed(egui::Key::ArrowLeft))
+    });
+    if by != 0 {
+        intents.extend(state.key.offset(by).map(Intent::SelectKey));
+    }
+}

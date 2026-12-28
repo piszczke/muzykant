@@ -3,7 +3,9 @@
 //! Deliberately independent of `muzykant-core`: it restates the string model on
 //! its own so that a mistake in the core cannot cancel itself out in tests.
 
+mod piano;
 mod rng;
+pub use piano::VirtualPiano;
 pub use rng::Rng;
 
 use std::f64::consts::TAU;

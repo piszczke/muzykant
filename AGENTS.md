@@ -116,7 +116,7 @@ Closes: #31
 - **Niezgodna** jest zmiana, po której starsza wersja nie otworzy bazy lub profilu instrumentu, albo inaczej działa flaga CLI lub format eksportu. API między crate'ami się nie liczy.
 - **Zmiana wyników pomiaru** na tych samych danych to `fix` lub `feat`, nigdy `refactor` ani `perf`. Wymaga stopki `DSP-Version: <nowy numer>` i p95 przed i po w treści.
 - **PR scalamy przez squash**: tytuł PR ma format nagłówka, opis PR niesie treść i stopki.
-- **Jedna wersja** na cały workspace, tagi `vX.Y.Z`. `v1.0.0` dopiero, gdy etap 4 przejdzie na prawdziwym pianinie.
+- **Jedna wersja** na cały workspace, tagi `vX.Y.Z`. `v1.0.0` dopiero, gdy faza 5 (pierwsze strojenie) przejdzie na prawdziwym pianinie.
 - Typ, zakres i składnię sprawdza `cog` (cocogitto, konfiguracja w `cog.toml`): hook `commit-msg` lokalnie, `cog verify` na tytule PR w CI. Długość, język i stopkę `DSP-Version` sprawdza autor.
 
 ```bash

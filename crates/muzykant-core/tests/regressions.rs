@@ -5,7 +5,7 @@ use muzykant_core::{
     Analyzer, KeyIndex, Measurement, Meter, MeterEvent, Rejection, Request, cents_between,
     shift_cents,
 };
-use muzykant_synth::{Environment, Note, Rng, equal_tempered_hz, render, typical_b};
+use muzykant_synth::{Environment, Note, Rng, VirtualPiano, equal_tempered_hz, render, typical_b};
 
 const FS: f64 = 48e3;
 
@@ -220,4 +220,64 @@ fn after_the_tone_is_gone_there_is_no_reading() {
             assert!((offset(m) - 3.0).abs() < 1.5, "{m:?}");
         }
     }
+}
+
+/// Found while preparing the synthesizer test: with a line input the noise is so low that
+/// the coarse search saturated, and the cleaner the recording, the fewer keys were read.
+#[test]
+fn very_clean_recordings_are_read_on_every_key() {
+    for snr in [45.0, 60.0, 80.0] {
+        for inharmonic in [false, true] {
+            every_key(1, 88, |k| {
+                let f1 = shift_cents(equal_tempered_hz(k, 440.0), 3.0);
+                let b = if inharmonic { typical_b(k) } else { 0.0 };
+                let env = Environment {
+                    snr_db: Some(snr),
+                    mic_low_cut_hz: 60.0,
+                    seed: u64::from(k),
+                    ..Default::default()
+                };
+                let x = render(&[Note::single(k, f1, b)], 1.3, &env);
+                let request = Request::new(KeyIndex::new(k).unwrap(), 440.0, 1);
+                match Analyzer::default().measure(&x[4800..], FS, &request) {
+                    Ok(m) if cents_between(m.f1_hz, f1).abs() < 0.1 => None,
+                    other => Some(format!("{snr} dB: {:?}", other.map(|m| m.f1_hz))),
+                }
+            });
+        }
+    }
+}
+
+/// Strings a few cents apart used to be either rejected (one in seven) or placed by
+/// extrapolating from high partials, once 19 cents away from every string.
+#[test]
+fn slightly_spread_choruses_are_read_near_their_strings() {
+    let rejected = std::sync::atomic::AtomicUsize::new(0);
+    let worst = std::sync::Mutex::new(0.0f64);
+    for seed in 100..108 {
+        every_key(15, 88, |k| {
+            let mut piano = VirtualPiano::out_of_tune(seed, 440.0);
+            piano.snr_db = if seed % 2 == 0 { 35.0 } else { 20.0 };
+            let x = piano.strike(k, [true; 3], 2.4, 48_000);
+            let strings = piano.strings_hz(k);
+            let lo = strings.iter().copied().fold(f64::INFINITY, f64::min);
+            let hi = strings.iter().copied().fold(0.0, f64::max);
+            let request = Request::new(KeyIndex::new(k).unwrap(), 440.0, strings.len() as u8);
+            match Analyzer::default().measure(&x[12_000..], FS, &request) {
+                Ok(m) => {
+                    let outside = cents_between(lo, m.f1_hz).max(cents_between(m.f1_hz, hi));
+                    let mut worst = worst.lock().unwrap();
+                    *worst = worst.max(outside);
+                    (outside > 3.5).then(|| format!("seed {seed}: {outside:.1} c outside"))
+                }
+                Err(_) => {
+                    rejected.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    None
+                }
+            }
+        });
+    }
+    let rejected = rejected.into_inner();
+    println!("rejected {rejected}/592, worst {:.2} c outside", worst.into_inner().unwrap());
+    assert!(rejected <= 10, "{rejected} of 592 rejected");
 }

@@ -1,12 +1,15 @@
 # muzykant
 
+<!-- Baner tymczasowy. -->
+![muzykant: góral stroi pianino na tle Tatr](image.png)
+
 Stroik do pianina w Ruście. Mierzy 88 klawiszy, liczy krzywą docelową dla konkretnego instrumentu i mówi, którą strunę i o ile naciągnąć. Docelowo natywna apka na Windows w jednym pliku `.exe`.
 
 ![Szkic interfejsu: widmo i wodospad nad mapą klawiszy, karta akcji, igła i chór strun](docs/ui-szkic.png)
 
 *Zrzut z prototypu, na danych syntetycznych.*
 
-> **Status: początek prac.** Stroika do użycia na instrumencie jeszcze nie ma. Działa pomiar nagrań WAV z wiersza poleceń, sprawdzony na dźwiękach syntetycznych, ale nie na prawdziwym pianinie.
+> **Status: początek prac.** Stroika do użycia na instrumencie jeszcze nie ma. Działa pomiar nagrań WAV z wiersza poleceń i okno: miernik (widmo, wodospad, igła, zbliżenie na struny) oraz diagnoza całego pianina z zapisem do bazy. Całość sprawdzona na dźwiękach syntetycznych, ale nie na prawdziwym pianinie.
 
 ## Dlaczego nie zwykły stroik
 
@@ -27,10 +30,10 @@ Cel dokładności: p95 błędu poniżej 0,3 centa na dźwiękach syntetycznych p
 
 | Plik | Zawartość |
 |---|---|
-| [`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md) | Teoria, algorytmy, architektura, sprzęt, etapy i źródła |
+| [`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md) | Teoria, algorytmy, architektura, sprzęt, fazy testów i źródła |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Plan implementacji etapów 1–4 |
 | [`AGENTS.md`](AGENTS.md) | Zasady pracy z kodem, testy, commity |
-| `crates/` | Kod: pomiar (`core`), syntezator testowy (`synth`), zapis (`store`), wiersz poleceń (`cli`) |
+| `crates/` | Kod: pomiar (`core`), syntezator testowy (`synth`), zapis (`store`), wiersz poleceń (`cli`), okno (`app`) |
 | `lab/ui-prototype/` | Prototyp interfejsu w `egui` z wbudowanym syntezatorem |
 | `lab/physics.py` | Inharmoniczność, krzywa docelowa, obrót kołka, dudnienia |
 | `lab/sim.py` | Dokładność pomiaru jednej struny w szumie |
@@ -48,10 +51,41 @@ Potrzebny Rust z `rustup`; wersję wskazuje `rust-toolchain.toml`.
 ```bash
 cargo run --release -p muzykant-cli -- analyze synth --key 49        # dźwięk próbny
 cargo run --release -p muzykant-cli -- analyze a4.wav --key 49 --strings 1
+cargo run --release -p muzykant-cli -- analyze zestaw.wav --set full  # 88 klawiszy w jednym pliku
 cargo run --release -p muzykant-cli -- bench                         # dokładność i czas
 ```
 
+Nagranie całego pianina zapiszesz jako run z raportem:
+
+```bash
+cargo run --release -p muzykant-cli -- import pianino.wav --db ~/muzykant --piano "Moje pianino"
+cargo run --release -p muzykant-cli -- report --db ~/muzykant
+```
+
 `--strings` to liczba strun, które brzmią, czyli nie są stłumione klinem.
+
+### Okno miernika
+
+Na Debianie i Ubuntu potrzebne są też `pkg-config` i `libasound2-dev`.
+
+```bash
+cargo run -p muzykant-app -- --input synth          # pianino próbne, bez mikrofonu
+cargo run -p muzykant-app -- --input a4.wav --key 49
+cargo run -p muzykant-app                           # domyślny mikrofon
+```
+
+Przycisk „Diagnoza” prowadzi przez 88 klawiszy i zapisuje każdy odczyt od razu, więc można przerwać i wrócić. Dane leżą w `%LOCALAPPDATA%\muzykant` (Windows) albo `~/.local/share/muzykant` (Linux); inny folder podasz przez `--db`. Ten sam folder czyta `muzykant-cli report --db`.
+
+Plik `.exe` dla Windows buduje się w WSL (potrzebny `mingw-w64`):
+
+```bash
+rustup target add x86_64-pc-windows-gnu            # raz
+cargo build --release --target x86_64-pc-windows-gnu -p muzykant-app
+```
+
+Pakiet `windows` potrzebuje przy tym ponad 2 GB RAM na jeden proces, więc przy 4 GB w WSL to się nie uda. Weź wtedy gotowy plik z CI: na GitHubie Actions → ostatni przebieg → artefakt `muzykant-windows` (trzeba być zalogowanym, plik znika po 14 dniach).
+
+Wersję linuksową przy 4 GB RAM buduj na dwóch zadaniach (`CARGO_BUILD_JOBS=2`) i zostaw kilka GB wolnego na C:, bo tam rosną dysk i plik wymiany WSL.
 
 ### Symulacje
 
@@ -78,18 +112,17 @@ Prototyp odgrywa krótką sekwencję syntetycznych dźwięków i zatrzymuje obra
 
 ## Plan
 
-| Etap | Zakres |
+| Faza | Pytanie |
 |---|---|
-| 0. Sonda | Nagrania testowe i wybór mikrofonu |
-| 1. Rdzeń | Pomiar, syntezator testowy, CLI, CI |
-| 2. Oczy | Widmo, wodospad, mapa klawiszy, igła |
-| 3. Diagnoza | Prowadzone 88 klawiszy, raport, SQLite |
-| 4. Strojenie | Krzywa docelowa, karta akcji, zoom chóru, strażnik złego kołka |
-| 5. Runy | Porównania, przejście zgrubne, Grafana |
-| 6. Sprzęt | Lepszy mikrofon, przetworniki przy strunach |
-| 7. Dodatki | Temperacje historyczne, wersja web lub Android, czujnik klimatu |
+| 0. Przygotowanie | Czy nagrania są czyste i powtarzalne? |
+| 1. Syntezator | Czy program liczy poprawnie? |
+| 2. Nastrojone pianino | Czy pomiar działa na prawdziwych strunach? |
+| 3. Moje pianino | W jakim jest stanie? |
+| 4. Pomiar na żywo | Czy to samo działa na żywo? |
+| 5. Pierwsze strojenie | Czy da się tym stroić? |
+| 6. Setup profesjonalny | Co daje lepszy sprzęt? |
 
-Kryteria ukończenia etapów są w [rozdziale 12 bazy wiedzy](docs/KNOWLEDGE.md#12-etapy). Podział na kroki: [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Fazy, protokół nagrań i progi są w [rozdziale 12 bazy wiedzy](docs/KNOWLEDGE.md#12-fazy-i-etapy). Plan prac nad kodem: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Bezpieczeństwo
 
