@@ -2,16 +2,19 @@
 
 use crate::{
     i18n,
+    input::Source,
     session::Session,
     state::{Form, Intent, State},
     theme,
     view::{card, child, text},
     widgets,
+    work::Work,
 };
 use eframe::egui::{self, DragValue, Rect, ScrollArea, TextEdit, Ui, pos2, vec2};
 use muzykant_core::{
     KeyIndex,
     diagnosis::{Advice, Verdict},
+    tuning::{Op, Order},
 };
 
 pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
@@ -62,9 +65,14 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
         if let Some(notice) = &state.notice {
             ui.label(text(notice, theme::BODY, theme::HIGH));
         }
-        if ui.add_enabled(state.form.is_complete(), egui::Button::new(i18n::BEGIN)).clicked() {
-            intents.push(Intent::Begin);
-        }
+        ui.horizontal(|ui| {
+            if ui.add_enabled(state.form.is_complete(), egui::Button::new(i18n::BEGIN)).clicked() {
+                intents.push(Intent::Begin);
+            }
+            if ui.add_enabled(state.form.id.is_some(), egui::Button::new(i18n::TUNING)).clicked() {
+                intents.push(Intent::PrepareTuning);
+            }
+        });
     });
 }
 
@@ -93,7 +101,7 @@ pub fn guide_bar(ui: &mut Ui, state: &State, session: &Session, intents: &mut Ve
     }
 }
 
-pub fn summary(ui: &mut Ui, state: &State) {
+pub fn summary(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
     let Some(d) = &state.summary else { return };
     let area = ui.max_rect();
     let keys = Rect::from_min_size(
@@ -127,6 +135,12 @@ pub fn summary(ui: &mut Ui, state: &State) {
         if unclear > 0.0 {
             ui.label(text(i18n::UNCLEAR_HELP, theme::BODY, theme::MUTED));
         }
+        if d.advice == Advice::FineTuning {
+            ui.add_space(theme::GAP);
+            if ui.button(i18n::TUNING).clicked() {
+                intents.push(Intent::PrepareTuning);
+            }
+        }
     });
     card(ui, right, |ui| {
         ui.label(text(i18n::SUSPECTS, theme::VALUE, theme::TEXT));
@@ -143,4 +157,91 @@ pub fn summary(ui: &mut Ui, state: &State) {
             });
         });
     });
+}
+
+pub fn checklist(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
+    ui.set_max_width(theme::COLUMN);
+    ui.add_space(theme::GAP);
+    ui.label(text(i18n::CHECKLIST_TITLE, theme::VALUE, theme::TEXT));
+    ui.label(text(i18n::CHECKLIST_HELP, theme::BODY, theme::MUTED));
+    ui.add_space(theme::GAP);
+    for (label, checked) in i18n::CHECKLIST.iter().zip(&mut state.checks) {
+        ui.checkbox(checked, text(*label, theme::BODY, theme::TEXT));
+    }
+    ui.add_space(theme::GAP);
+    let ready = state.checks.iter().all(|c| *c);
+    if ui.add_enabled(ready, egui::Button::new(i18n::START_TUNING)).clicked() {
+        intents.push(Intent::StartTuning);
+    }
+}
+
+pub fn tuning_bar(ui: &mut Ui, state: &State, work: &Work, intents: &mut Vec<Intent>) {
+    let progress = i18n::strings_done(work.done(), work.total());
+    ui.label(text(progress, theme::BODY, theme::TEXT));
+    if work.task().is_some() && ui.button(i18n::SKIP_STRING).clicked() {
+        intents.push(Intent::SkipString);
+    }
+    if ui.button(i18n::END_TUNING).clicked() {
+        intents.push(Intent::EndTuning);
+    }
+    if state.source != Source::Synth {
+        return;
+    }
+    if work.order().is_some() && ui.button(i18n::TEST_STRIKE).clicked() {
+        intents.push(Intent::TestStrike);
+    }
+    if matches!(work.order(), Some(Order::Turn { .. })) && ui.button(i18n::TEST_TURN).clicked() {
+        intents.push(Intent::TestTurn);
+    }
+}
+
+/// One order at a time, readable with both hands on the lever.
+pub fn action(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
+    let Some(work) = &state.work else { return };
+    let Some(task) = work.task() else {
+        ui.label(text(i18n::TUNING_DONE, theme::VERB, theme::IN_TUNE));
+        ui.label(text(i18n::TUNING_DONE_HELP, theme::BODY, theme::TEXT));
+        return;
+    };
+    let title = i18n::card_title(task.key, task.string, task.of);
+    ui.label(text(title, theme::VALUE, theme::TEXT));
+    let mutes = i18n::mutes(&task.mutes(), task.of);
+    let goal = if work.is_unison() { i18n::TO_UNISON } else { i18n::TO_CURVE };
+    let (verb, color, detail, button) = match work.order() {
+        None => {
+            let verb = if task.of == 1 { i18n::PUT_LEVER } else { i18n::SET_MUTES };
+            (verb, theme::TEXT, None, Some(i18n::MUTES_READY))
+        }
+        Some(Order::Strike | Order::Done) => (i18n::STRIKE_ONLY, theme::TEXT, None, None),
+        Some(Order::Turn { op, step_cents, left_cents }) => {
+            let (verb, color) = match op {
+                Op::Tighten => (i18n::TIGHTEN, theme::LOW),
+                Op::Loosen => (i18n::LOOSEN, theme::HIGH),
+            };
+            (verb, color, Some(i18n::step(step_cents, left_cents)), None)
+        }
+        Some(Order::Stop(reason)) => {
+            let why = i18n::stop_reason(reason).to_owned();
+            ui.label(text(i18n::STOP, theme::ORDER, theme::STOP));
+            ui.label(text(why, theme::VALUE, theme::TEXT));
+            if ui.button(i18n::PIN_CHECKED).clicked() {
+                intents.push(Intent::Confirm);
+            }
+            return;
+        }
+    };
+    ui.label(text(verb, theme::ORDER, color));
+    if let Some(detail) = detail {
+        ui.label(text(detail, theme::VALUE, theme::TEXT));
+        ui.label(text(i18n::THEN_STRIKE, theme::BODY, theme::TEXT));
+    }
+    if let Some(r) = state.rejection.filter(|_| work.order().is_some()) {
+        ui.label(text(i18n::rejection(r), theme::BODY, theme::HIGH));
+    }
+    ui.label(text(format!("{mutes} {goal}"), theme::BODY, theme::MUTED));
+    if let Some(button) = button
+        && ui.button(button).clicked()
+    {
+        intents.push(Intent::Confirm);
+    }
 }

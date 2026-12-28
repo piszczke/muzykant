@@ -2,12 +2,14 @@
 
 use crate::{
     engine::{Event, Row, Task},
+    i18n,
     input::Source,
     session::Session,
     widgets::{Needle, Waterfall},
+    work::Work,
 };
 use muzykant_core::{
-    KeyIndex, Measurement, Rejection, StringMap, TargetCurve,
+    KeyIndex, Measurement, Rejection, StringMap, TargetCurve, cents_between,
     diagnosis::Diagnosis,
     display::{COLUMNS, ZOOM_COLUMNS},
 };
@@ -32,6 +34,9 @@ pub enum Screen {
     /// The meter, but the app decides which key comes next.
     Guide,
     Summary,
+    Checklist,
+    /// The meter with an action card.
+    Tune,
 }
 
 /// Piano profile being edited.
@@ -113,6 +118,8 @@ pub struct State {
     /// Last key saved in this session and its offset.
     pub last_saved: Option<(KeyIndex, f64)>,
     pub summary: Option<Box<Diagnosis>>,
+    pub checks: [bool; i18n::CHECKLIST.len()],
+    pub work: Option<Work>,
     pub key: KeyIndex,
     pub sounding: u8,
     pub map: StringMap,
@@ -149,6 +156,16 @@ pub enum Intent {
     Skip,
     TakeBack,
     Finish,
+    /// Get ready to tune the piano in the form.
+    PrepareTuning,
+    StartTuning,
+    /// Mutes and lever are in place, or the pin has been checked after a stop.
+    Confirm,
+    SkipString,
+    EndTuning,
+    /// Only with the virtual piano.
+    TestStrike,
+    TestTurn,
 }
 
 impl State {
@@ -161,6 +178,8 @@ impl State {
             session: None,
             last_saved: None,
             summary: None,
+            checks: Default::default(),
+            work: None,
             key,
             sounding: map.strings(key),
             map,
@@ -184,7 +203,27 @@ impl State {
     }
 
     pub fn task(&self) -> Task {
-        Task::new(&self.curve, self.key, self.sounding)
+        let task = Task::new(&self.curve, self.key, self.sounding);
+        match self.tuned() {
+            Some(w) => {
+                let target_hz = w.target_hz();
+                Task { target_hz, zoom_hz: task.zoom_hz * target_hz / task.target_hz, ..task }
+            }
+            None => task,
+        }
+    }
+
+    /// The work in progress, while it is on screen and has a string to tune.
+    pub fn tuned(&self) -> Option<&Work> {
+        self.work.as_ref().filter(|w| self.screen == Screen::Tune && w.task().is_some())
+    }
+
+    /// Offset from what the string is meant to be now: the curve or the first string.
+    pub fn offset_cents(&self, key: KeyIndex, f1_hz: f64) -> f64 {
+        match self.tuned() {
+            Some(w) => cents_between(f1_hz, w.target_hz()),
+            None => self.curve.offset_cents(key, f1_hz),
+        }
     }
 
     pub fn select_key(&mut self, key: KeyIndex) {
@@ -256,7 +295,7 @@ impl State {
     }
 
     fn show(&mut self, m: &Measurement) {
-        let cents = self.curve.offset_cents(m.key, m.f1_hz);
+        let cents = self.offset_cents(m.key, m.f1_hz);
         self.reading = Some(Reading { hz: m.f1_hz, cents, confidence: m.confidence, stale: false });
         self.needle.aim(cents);
     }

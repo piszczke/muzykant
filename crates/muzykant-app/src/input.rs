@@ -54,6 +54,8 @@ pub struct SynthControl {
     pub piano: VirtualPiano,
     pub key: KeyIndex,
     pub open: [bool; 3],
+    /// Sounds only when asked, as a piano does while someone holds the lever.
+    pub hold: bool,
     changed: bool,
 }
 
@@ -61,6 +63,10 @@ impl SynthControl {
     pub fn play(&mut self, key: KeyIndex, open: [bool; 3]) {
         self.changed |= key != self.key || open != self.open;
         (self.key, self.open) = (key, open);
+    }
+
+    pub fn strike(&mut self) {
+        self.changed = true;
     }
 
     /// Turns a pin; the next strike comes at once.
@@ -151,11 +157,15 @@ fn open_synth(key: KeyIndex, a4_hz: f64) -> (Input, Consumer<f32>) {
         piano: VirtualPiano::out_of_tune(7, a4_hz),
         key,
         open: [true; 3],
+        hold: false,
         changed: false,
     }));
     let shared = Arc::clone(&control);
     play(SYNTH_RATE, Some(control), move || {
         let mut c = lock(&shared);
+        if c.hold && !c.changed {
+            return Some(vec![0.0; SYNTH_RATE as usize / 10]);
+        }
         c.changed = false;
         let (key, open) = (c.key.get(), c.open);
         Some(c.piano.strike(key, open, SYNTH_STRIKE_S, SYNTH_RATE))

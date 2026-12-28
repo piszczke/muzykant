@@ -24,18 +24,27 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     child(ui, header, |ui| top_bar(ui, state, &mut intents));
     let below = Rect::from_min_max(header.left_bottom(), area.max);
     match state.screen {
-        Screen::Meter | Screen::Guide => {}
+        Screen::Meter | Screen::Guide | Screen::Tune => {}
         Screen::Profile => {
             child(ui, below, |ui| screens::profile(ui, state, &mut intents));
             return intents;
         }
         Screen::Summary => {
-            child(ui, below, |ui| screens::summary(ui, state));
+            child(ui, below, |ui| screens::summary(ui, state, &mut intents));
+            return intents;
+        }
+        Screen::Checklist => {
+            child(ui, below, |ui| screens::checklist(ui, state, &mut intents));
             return intents;
         }
     }
 
-    let cards_height = (full.height() * 0.28).clamp(200.0, 300.0);
+    let tuning = state.screen == Screen::Tune;
+    let cards_height = if tuning {
+        (full.height() * 0.36).clamp(280.0, 380.0)
+    } else {
+        (full.height() * 0.28).clamp(200.0, 300.0)
+    };
     let cards = Rect::from_min_max(
         pos2(area.left(), full.bottom() - cards_height - theme::MARGIN * 0.8),
         pos2(area.right(), full.bottom() - theme::MARGIN * 0.8),
@@ -49,8 +58,14 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     if let Some(key) = widgets::keyboard(ui, keys, Some(state.key), &state.offsets) {
         intents.push(Intent::SelectKey(key));
     }
-    let [a, b, c] = columns(cards, [0.33, 0.38, 0.29]);
-    card(ui, a, |ui| verdict(ui, state));
+    let [a, b, c] = columns(cards, if tuning { [0.46, 0.31, 0.23] } else { [0.33, 0.38, 0.29] });
+    card(ui, a, |ui| {
+        if tuning {
+            screens::action(ui, state, &mut intents);
+        } else {
+            verdict(ui, state);
+        }
+    });
     card(ui, b, |ui| meter(ui, state));
     card(ui, c, |ui| chorus(ui, state));
     keys_pressed(ui, state, &mut intents);
@@ -87,7 +102,7 @@ fn top_bar(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
         ui.label(text(i18n::APP, theme::TITLE, theme::TEXT));
         ui.add_space(theme::GAP);
-        if matches!(state.screen, Screen::Profile | Screen::Summary) {
+        if matches!(state.screen, Screen::Profile | Screen::Summary | Screen::Checklist) {
             if ui.button(i18n::BACK).clicked() {
                 intents.push(Intent::Show(Screen::Meter));
             }
@@ -106,6 +121,8 @@ fn top_bar(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
         ui.add_space(theme::GAP);
         if let (Screen::Guide, Some(session)) = (state.screen, &state.session) {
             screens::guide_bar(ui, state, session, intents);
+        } else if let (Screen::Tune, Some(work)) = (state.screen, &state.work) {
+            screens::tuning_bar(ui, state, work, intents);
         } else if ui.button(i18n::DIAGNOSIS).clicked() {
             intents.push(Intent::Show(Screen::Profile));
         }
@@ -253,6 +270,10 @@ fn keys_pressed(ui: &Ui, state: &State, intents: &mut Vec<Intent>) {
         i16::from(i.key_pressed(egui::Key::ArrowRight))
             - i16::from(i.key_pressed(egui::Key::ArrowLeft))
     });
+    let confirms = state.tuned().is_some_and(|w| w.order().is_none() || w.is_stopped());
+    if confirms && ui.input(|i| i.key_pressed(egui::Key::Space)) {
+        intents.push(Intent::Confirm);
+    }
     if by != 0 {
         intents.extend(state.key.offset(by).map(Intent::SelectKey));
     }

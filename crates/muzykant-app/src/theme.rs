@@ -23,6 +23,8 @@ pub const CARD_PADDING: f32 = 18.0;
 pub const TITLE: f32 = 24.0;
 /// The one line that must be readable from 1.5 m, hands on the lever.
 pub const VERB: f32 = 44.0;
+/// Order on the tuning card.
+pub const ORDER: f32 = 60.0;
 pub const VALUE: f32 = 26.0;
 pub const BODY: f32 = 16.0;
 pub const SMALL: f32 = 13.0;

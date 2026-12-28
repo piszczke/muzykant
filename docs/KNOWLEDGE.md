@@ -123,7 +123,7 @@ Dla nas: zacznij od tych trzech wartości, a po każdym runie policz rzeczywiste
 
 ### 3.8 Bezpieczeństwo (twarde wymagania produktu)
 
-- **Strażnik złego kołka.** Użytkownik kręci, a wysokość wskazanej struny się nie zmienia: natychmiastowe STOP. Kręcenie nie tym kołkiem to prosta droga do zerwania struny.
+- **Strażnik złego kołka.** Użytkownik kręci, a wysokość wskazanej struny się nie zmienia: STOP przy drugim uderzeniu bez reakcji, a do pierwszej reakcji kroki po najwyżej 5 centów ([ADR 0005](adr/0005-straznik-i-limity.md)). Kręcenie nie tym kołkiem to prosta droga do zerwania struny.
 - Ostrzeżenie, gdy struna jest wyraźnie ponad celem, i blokada akcji ponad ustawiony limit.
 - Instrument niżej o ok. pół tonu lub z rdzą na strunach: apka zaleca najpierw ocenę stroiciela.
 - Okulary ochronne na liście startowej strojenia.
@@ -225,6 +225,14 @@ Na ekranie: „a¹, struna środkowa. **Naciągnij** o 6,4 centa. Kliny: lewa i 
 
 Kolejność: oktawa temperacyjna F3–F4, potem w górę do C8, potem w dół do A0. W chórze: środkowa do celu, lewa do środkowej, prawa do środkowej, pomiar całości.
 
+Stan w kodzie (etap 4):
+
+- Lewa i prawa struna celują w zmierzoną wysokość środkowej, a nie w krzywą.
+- Po każdej strunie apka czeka na potwierdzenie klinów, a potem na nowe uderzenie. Inaczej wybrzmiewająca poprzednia struna mogłaby zaliczyć następną.
+- Progi strażnika: [ADR 0005](adr/0005-straznik-i-limity.md).
+- Pomiar całości po każdym klawiszu jeszcze nie istnieje. Zastępuje go nowa diagnoza po strojeniu.
+- Wskazanie struny bez klinów, po ruchu szczytu, jest w rdzeniu (`moved_string`), ale ekran go jeszcze nie używa.
+
 ## 7. Pomysły ponad wymagania
 
 **Warto od razu**
@@ -301,7 +309,7 @@ Odrzucone na teraz: Tauri i Dioxus (na desktopie domyślnie webview, więc strum
 - `run`: rodzaj (diagnoza, zgrubny, dokładny, weryfikacja), A4, temperacja, krzywa, urządzenie, `dsp_version`, temperatura, wilgotność
 - `strike`: klawisz, struna lub cały chór, `f1_hz`, `b`, `spread`, pewność, partiale, ścieżka WAV
 - `curve`: wersja algorytmu, parametry, 88 punktów
-- `action`: polecenie, wynik, czas (dojdzie migracją w etapie 4)
+- `action`: struna, cel, wysokość przed i po, wynik (cel osiągnięty lub powód STOP), czas
 - `skipped_key`: klawisze pominięte w runie
 
 W bazie trzymamy Hz (`f64`). Centy liczymy z Hz i krzywej, bo krzywa może się zmienić.
