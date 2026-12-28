@@ -2,7 +2,7 @@
 
 Stroik do pianina w Ruście. Mierzy 88 klawiszy, liczy krzywą docelową dla konkretnego instrumentu i mówi, którą strunę i o ile naciągnąć. Docelowo natywna apka na Windows w jednym pliku `.exe`.
 
-![Szkic interfejsu: widmo i wodospad nad mapą klawiszy, karta akcji, igła i chór strun](ui-szkic.png)
+![Szkic interfejsu: widmo i wodospad nad mapą klawiszy, karta akcji, igła i chór strun](docs/ui-szkic.png)
 
 *Zrzut z prototypu, na danych syntetycznych.*
 
@@ -27,15 +27,16 @@ Cel dokładności: p95 błędu poniżej 0,3 centa na dźwiękach syntetycznych p
 
 | Plik | Zawartość |
 |---|---|
-| [`KNOWLEDGE.md`](KNOWLEDGE.md) | Teoria, algorytmy, architektura, sprzęt, etapy i źródła |
+| [`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md) | Teoria, algorytmy, architektura, sprzęt, etapy i źródła |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Plan implementacji etapów 1–4 |
 | [`AGENTS.md`](AGENTS.md) | Zasady pracy z kodem, testy, commity |
-| `main.rs`, `Cargo.toml` | Prototyp interfejsu w `egui` z wbudowanym syntezatorem |
-| `physics.py` | Inharmoniczność, krzywa docelowa, obrót kołka, dudnienia |
-| `sim.py` | Dokładność pomiaru jednej struny w szumie |
-| `unison.py` | Kiedy w widmie widać osobne struny chóru |
+| `lab/ui-prototype/` | Prototyp interfejsu w `egui` z wbudowanym syntezatorem |
+| `lab/physics.py` | Inharmoniczność, krzywa docelowa, obrót kołka, dudnienia |
+| `lab/sim.py` | Dokładność pomiaru jednej struny w szumie |
+| `lab/unison.py` | Kiedy w widmie widać osobne struny chóru |
 | `cog.toml` | Reguły commitów dla cocogitto |
 
-Układ `crates/`, `lab/` i `docs/` oraz polecenia `cargo` opisane w `AGENTS.md` to stan docelowy.
+Układ `crates/` oraz polecenia `cargo` opisane w `AGENTS.md` to stan docelowy.
 
 ## Uruchomienie
 
@@ -47,20 +48,17 @@ Potrzebny Python 3 z `numpy` i `scipy`:
 python3 -m venv ~/.venvs/muzykant
 ~/.venvs/muzykant/bin/pip install numpy scipy
 
-~/.venvs/muzykant/bin/python physics.py   # poniżej sekundy
-~/.venvs/muzykant/bin/python unison.py    # ok. 30 s
-~/.venvs/muzykant/bin/python sim.py       # ok. 10 minut
+~/.venvs/muzykant/bin/python lab/physics.py   # poniżej sekundy
+~/.venvs/muzykant/bin/python lab/unison.py    # ok. 30 s
+~/.venvs/muzykant/bin/python lab/sim.py       # ok. 10 minut
 ```
 
 ### Prototyp interfejsu
 
-Potrzebny Rust 1.95 lub nowszy, a na Debianie i Ubuntu także `pkg-config` i `libasound2-dev`. Plik `main.rs` leży poza `src/`, gdzie szuka go Cargo, więc na razie trzeba go skopiować:
+Potrzebny Rust 1.95 lub nowszy, a na Debianie i Ubuntu także `pkg-config` i `libasound2-dev`.
 
 ```bash
-mkdir -p /tmp/muzykant-proto/src
-cp Cargo.toml /tmp/muzykant-proto/
-cp main.rs /tmp/muzykant-proto/src/
-cd /tmp/muzykant-proto && cargo run --release
+cd lab/ui-prototype && cargo run --release
 ```
 
 Prototyp odgrywa krótką sekwencję syntetycznych dźwięków i zatrzymuje obraz. Opcja `--mic` tylko otwiera mikrofon; dźwięk z niego nie jest analizowany.
@@ -78,7 +76,7 @@ Prototyp odgrywa krótką sekwencję syntetycznych dźwięków i zatrzymuje obra
 | 6. Sprzęt | Lepszy mikrofon, przetworniki przy strunach |
 | 7. Dodatki | Temperacje historyczne, wersja web lub Android, czujnik klimatu |
 
-Kryteria ukończenia etapów są w [rozdziale 12 bazy wiedzy](KNOWLEDGE.md#12-etapy).
+Kryteria ukończenia etapów są w [rozdziale 12 bazy wiedzy](docs/KNOWLEDGE.md#12-etapy). Podział na kroki: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Bezpieczeństwo
 
@@ -86,7 +84,7 @@ Struny pianina są pod dużym naciągiem i mogą pęknąć. Zakładaj okulary oc
 
 ## Współpraca
 
-Przed zmianami przeczytaj [`AGENTS.md`](AGENTS.md), a przed zmianą w pomiarze, krzywej lub akcjach także rozdziały 3, 4 i 6 [`KNOWLEDGE.md`](KNOWLEDGE.md). Commity według [Conventional Commits](https://www.conventionalcommits.org/pl/v1.0.0/).
+Przed zmianami przeczytaj [`AGENTS.md`](AGENTS.md), a przed zmianą w pomiarze, krzywej lub akcjach także rozdziały 3, 4 i 6 [`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md). Commity według [Conventional Commits](https://www.conventionalcommits.org/pl/v1.0.0/).
 
 ## Licencja
 
