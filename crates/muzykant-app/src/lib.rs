@@ -9,6 +9,8 @@ pub mod input;
 pub mod keeper;
 pub mod screens;
 pub mod session;
+pub mod signal;
+pub mod speaker;
 pub mod staff;
 pub mod state;
 pub mod theme;

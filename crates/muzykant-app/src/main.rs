@@ -28,6 +28,9 @@ struct Args {
     /// Mierzy czas klatki i wypisuje go co 300 klatek.
     #[arg(long)]
     frame_time: bool,
+    /// Bez sygnałów dźwiękowych; nie otwiera wyjścia audio.
+    #[arg(long)]
+    silent: bool,
     /// Folder z bazą i nagraniami. Domyślnie w danych użytkownika.
     #[arg(long)]
     db: Option<std::path::PathBuf>,
@@ -40,6 +43,7 @@ fn main() -> anyhow::Result<()> {
         key: KeyIndex::new(args.key).context("klawisz musi mieć numer od 1 do 88")?,
         a4_hz: args.a4.clamp(380.0, 480.0),
         show_frame_time: args.frame_time,
+        silent: args.silent,
         folder: args.db.unwrap_or_else(keeper::default_folder),
     };
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png"))

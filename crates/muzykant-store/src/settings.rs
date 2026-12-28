@@ -6,13 +6,21 @@ use std::{io, path::Path};
 
 const FILE: &str = "settings.json";
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     /// Keyboard shown before a piano is chosen.
     pub keyboard: KeyRange,
     /// The waterfall takes the place of the staff.
     pub staff_hidden: bool,
+    /// Signals while tuning.
+    pub sounds: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { keyboard: KeyRange::default(), staff_hidden: false, sounds: true }
+    }
 }
 
 impl Settings {
@@ -39,13 +47,13 @@ mod tests {
     fn settings_survive_and_damage_is_harmless() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Settings::load(dir.path()), Settings::default());
-        let s = Settings { keyboard: KeyRange::COMMON[1], staff_hidden: true };
+        let s = Settings { keyboard: KeyRange::COMMON[1], staff_hidden: true, sounds: false };
         s.save(dir.path()).unwrap();
         assert_eq!(Settings::load(dir.path()), s);
-        // Written before the staff could be hidden.
+        // Written before there was anything else to choose.
         std::fs::write(dir.path().join(FILE), r#"{"keyboard":[16,76]}"#).unwrap();
         let old = Settings::load(dir.path());
-        assert!(old.keyboard != KeyRange::default() && !old.staff_hidden);
+        assert!(old.keyboard != KeyRange::default() && !old.staff_hidden && old.sounds);
         std::fs::write(dir.path().join(FILE), r#"{"keyboard":[40,41]}"#).unwrap();
         assert_eq!(Settings::load(dir.path()), Settings::default());
     }

@@ -5,6 +5,7 @@ use crate::{
     i18n,
     input::Source,
     session::Session,
+    signal::Cue,
     staff::Flight,
     widgets::{Needle, Waterfall},
     work::Work,
@@ -156,6 +157,8 @@ pub struct State {
     pub strobe_phase: f32,
     /// Problem with the input, already in words.
     pub notice: Option<String>,
+    /// Why there are no signals.
+    pub speaker_problem: Option<String>,
     pub dropouts: u64,
     pub frame_p95_ms: Option<f32>,
 }
@@ -182,6 +185,10 @@ pub enum Intent {
     SkipString,
     RedoKey,
     EndTuning,
+    /// Lets the user hear what a signal sounds like.
+    Play(Cue),
+    /// Plays the last signal once more.
+    RepeatSignal,
     /// Only with the virtual piano.
     TestStrike,
     TestTurn,
@@ -223,6 +230,7 @@ impl State {
             zoom: Waterfall::new("zoom", ZOOM_COLUMNS, 90),
             strobe_phase: 0.0,
             notice: None,
+            speaker_problem: None,
             dropouts: 0,
             frame_p95_ms: None,
         }

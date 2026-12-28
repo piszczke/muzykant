@@ -4,6 +4,8 @@ use crate::{
     input::{self, Input, Source},
     keeper::{Command, Keeper, Reply},
     session::Session,
+    signal::{Cue, Deaf},
+    speaker::Speaker,
     state::{Form, Intent, Screen, State},
     theme, view,
     work::Work,
@@ -15,13 +17,15 @@ use muzykant_core::{
     tuning::{Op, Order},
 };
 use muzykant_store::Piano;
-use std::{path::PathBuf, sync::atomic::Ordering};
+use std::{path::PathBuf, sync::atomic::Ordering, time::Instant};
 
 pub struct Options {
     pub source: Source,
     pub key: KeyIndex,
     pub a4_hz: f64,
     pub show_frame_time: bool,
+    /// Leaves the audio output alone.
+    pub silent: bool,
     /// Folder with the database and recordings.
     pub folder: PathBuf,
 }
@@ -30,6 +34,9 @@ pub struct App {
     state: State,
     running: Option<(Input, Engine)>,
     keeper: Keeper,
+    speaker: Speaker,
+    last_cue: Option<Cue>,
+    deaf: Deaf,
     frames: Option<FrameTimes>,
 }
 
@@ -41,6 +48,9 @@ impl App {
             keeper: Keeper::start(options.folder, move || repaint.request_repaint()),
             state: State::new(options.key, options.a4_hz, options.source.clone()),
             running: None,
+            speaker: if options.silent { Speaker::muted() } else { Speaker::default() },
+            last_cue: None,
+            deaf: Deaf::default(),
             frames: options.show_frame_time.then(FrameTimes::default),
         };
         app.state.microphones = input::microphones();
@@ -192,6 +202,19 @@ impl App {
                 self.state.screen = Screen::Meter;
                 self.state.select_key(self.state.key);
             }
+            Intent::Play(cue) => {
+                self.state.speaker_problem = None;
+                // A device may have been plugged in since the last try.
+                match self.speaker.open() {
+                    Ok(()) => self.play(cue),
+                    Err(problem) => self.no_speaker(problem),
+                }
+            }
+            Intent::RepeatSignal => {
+                if let Some(cue) = self.last_cue.filter(|_| self.state.settings.sounds) {
+                    self.play(cue);
+                }
+            }
             Intent::TestStrike => self.with_synth(|s, _| s.strike()),
             Intent::TestTurn => self.with_synth(|s, w| {
                 if let (Some(task), Some(Order::Turn { op, step_cents, .. })) =
@@ -210,6 +233,33 @@ impl App {
         let synth = self.running.as_ref().and_then(|(input, _)| input.synth.as_ref());
         if let (Some(synth), Some(work)) = (synth, &self.state.work) {
             act(&mut input::lock(synth), work);
+        }
+    }
+
+    fn play(&mut self, cue: Cue) {
+        match self.speaker.play(cue) {
+            Ok(last_onset) => {
+                // Only a microphone can hear it.
+                if matches!(self.state.source, Source::DefaultMicrophone | Source::Microphone(_)) {
+                    self.deaf.on_signal(last_onset);
+                }
+            }
+            Err(problem) => self.no_speaker(problem),
+        }
+    }
+
+    /// Said once over the picture; the reason stays on the screen with the signals.
+    fn no_speaker(&mut self, problem: String) {
+        if self.state.speaker_problem.as_ref() != Some(&problem) {
+            self.state.notice = Some(problem.clone());
+        }
+        self.state.speaker_problem = Some(problem);
+    }
+
+    fn signal(&mut self, cue: Cue) {
+        self.last_cue = Some(cue);
+        if self.state.settings.sounds {
+            self.play(cue);
         }
     }
 
@@ -240,9 +290,15 @@ impl App {
             w.on_onset();
         }
         let Some((reading, audio)) = strike else { return };
+        let counts = w.hears();
         if w.is_whole() {
-            let Some(m) = reading.filter(|m| w.on_whole(m)) else { return };
+            let reading = reading.filter(|m| w.on_whole(m));
             let (run, passed) = (w.run, !w.is_whole());
+            let cue = Cue::after(w.order(), reading.is_some());
+            if counts {
+                self.signal(cue);
+            }
+            let Some(m) = reading else { return };
             self.state.notice = None;
             let measurement = Box::new(m);
             self.keep(Command::Strike { run, string: None, measurement, sample_rate, audio });
@@ -251,8 +307,12 @@ impl App {
             }
             return;
         }
-        let Some(action) = w.on_strike(reading.as_ref().map(|m| m.f1_hz)) else { return };
-        let run = w.run;
+        let action = w.on_strike(reading.as_ref().map(|m| m.f1_hz));
+        let (run, cue) = (w.run, Cue::after(w.order(), reading.is_some()));
+        if counts {
+            self.signal(cue);
+        }
+        let Some(action) = action else { return };
         self.keep(Command::Action { run, action });
         if let (None, Some(m)) = (action.stopped, reading) {
             self.state.notice = None;
@@ -279,6 +339,14 @@ impl App {
 
     /// During a guided pass a settled reading is saved at once and the next key comes up.
     fn on_event(&mut self, event: Event, sample_rate: u32) {
+        if matches!(event, Event::Onset) {
+            self.deaf.on_onset(Instant::now());
+        }
+        let event = match event {
+            Event::Onset | Event::Live(..) if self.deaf.is_own() => return,
+            Event::Settled { .. } if self.deaf.is_own() => Event::Faded,
+            other => other,
+        };
         if self.state.tuned().is_some() {
             return self.on_tuning_event(event, sample_rate);
         }
@@ -350,6 +418,14 @@ impl App {
         let states = state.summary.as_ref().map_or(&[][..], |d| &d.keys);
         state.work = Some(Work::new(piano, run, curve, state.job, states, done));
         state.screen = Screen::Tune;
+        state.speaker_problem = None;
+        // Now, so that the first signal does not come late.
+        if state.settings.sounds
+            && let Err(problem) = self.speaker.open()
+        {
+            self.no_speaker(problem);
+        }
+        self.last_cue = None;
         if new_pitch {
             self.start(ctx, self.state.source.clone());
         }
@@ -376,6 +452,7 @@ impl App {
                     w.reopen(key, string);
                 }
                 self.follow_work();
+                self.signal(Cue::Look);
             }
             Reply::NotSaved { key, string: None, reason } => {
                 if let Some(s) = &mut self.state.session {

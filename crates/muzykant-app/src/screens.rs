@@ -4,6 +4,7 @@ use crate::{
     i18n,
     input::Source,
     session::Session,
+    signal::Cue,
     state::{Form, Intent, State},
     theme,
     view::{card, child, keyboard_picker, text},
@@ -173,9 +174,38 @@ pub fn checklist(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
         ui.add_space(theme::GAP);
         let strings = job(ui, state);
         ui.add_space(theme::GAP * 1.5);
-        ui.set_max_width(theme::COLUMN);
-        checks(ui, state, strings > 0, intents);
+        ui.columns(2, |sides| {
+            // Columns stretch their text and buttons; a plain vertical layout does not.
+            sides[0].vertical(|ui| {
+                ui.set_max_width(ui.available_width() - theme::GAP);
+                checks(ui, state, strings > 0, intents);
+            });
+            sides[1].vertical(|ui| signals(ui, state, intents));
+        });
     });
+}
+
+fn signals(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
+    ui.label(text(i18n::SIGNALS_TITLE, theme::VALUE, theme::TEXT));
+    let on = text(i18n::SIGNALS_ON, theme::BODY, theme::TEXT);
+    if ui.checkbox(&mut state.settings.sounds, on).changed() {
+        intents.push(Intent::SaveSettings);
+    }
+    ui.label(text(i18n::SIGNALS_HELP, theme::BODY, theme::MUTED));
+    if let Some(problem) = &state.speaker_problem {
+        ui.label(text(problem, theme::BODY, theme::HIGH));
+    }
+    egui::Grid::new("signals").num_columns(2).show(ui, |ui| {
+        for cue in Cue::ALL {
+            let (sound, meaning) = i18n::cue(cue);
+            if ui.button(sound).clicked() {
+                intents.push(Intent::Play(cue));
+            }
+            ui.label(text(meaning, theme::BODY, theme::TEXT));
+            ui.end_row();
+        }
+    });
+    ui.label(text(i18n::PEDAL_HELP, theme::BODY, theme::MUTED));
 }
 
 /// Which keys to tune, shown on the keyboard. Returns how many strings that is.

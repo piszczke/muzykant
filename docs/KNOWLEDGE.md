@@ -238,13 +238,14 @@ Stan w kodzie (etap 4):
 - Progi strażnika: [ADR 0005](adr/0005-straznik-i-limity.md).
 - Struna, której kołek ruszano, musi wytrzymać dwa mocne uderzenia bez dotykania klucza. Po ostatniej strunie kliny wychodzą i apka mierzy cały klawisz ([ADR 0007](adr/0007-proba-trzymania.md)). Nowa diagnoza po strojeniu nadal jest potrzebna, bo pokazuje, co opadło później.
 - Zakres do wyboru: całość, oktawa F3–F4, najgorsze klawisze z diagnozy albo od–do. Z taśmą filcową najpierw idą wszystkie struny środkowe, potem boczne ([ADR 0008](adr/0008-zakres-strojenia.md)).
+- Po każdym uderzeniu apka gra krótki sygnał, a pedał do przewracania stron potwierdza kliny. Własnych sygnałów nie bierze za uderzenia ([ADR 0009](adr/0009-sygnaly-i-pedal.md)).
 - Wskazanie struny bez klinów, po ruchu szczytu, jest w rdzeniu (`moved_string`), ale ekran go jeszcze nie używa.
 
 ## 7. Pomysły ponad wymagania
 
 **Warto od razu**
 
-- Tryb bez rąk: samo przejście dalej po utrzymaniu tolerancji, sygnał dźwiękowy, pedał do przewracania nut jako „dalej”.
+- Tryb bez rąk: samo przejście dalej po utrzymaniu tolerancji, sygnał dźwiękowy, pedał do przewracania nut jako „dalej”. Zrobione, kliny nadal trzeba potwierdzić.
 - Źródło wejścia do wyboru: mikrofon, plik WAV, syntezator. Bez tego agent i CI nie sprawdzą niczego.
 - Ponowna analiza starych runów po zmianie algorytmu.
 
