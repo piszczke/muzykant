@@ -6,7 +6,7 @@ Stroik do pianina w Ruście. Mierzy 88 klawiszy, liczy krzywą docelową dla kon
 
 *Zrzut z prototypu, na danych syntetycznych.*
 
-> **Status: początek prac.** Stroika do użycia na instrumencie jeszcze nie ma. Repo zawiera bazę wiedzy, prototyp interfejsu i symulacje, na których opierają się decyzje.
+> **Status: początek prac.** Stroika do użycia na instrumencie jeszcze nie ma. Działa pomiar nagrań WAV z wiersza poleceń, sprawdzony na dźwiękach syntetycznych, ale nie na prawdziwym pianinie.
 
 ## Dlaczego nie zwykły stroik
 
@@ -30,15 +30,28 @@ Cel dokładności: p95 błędu poniżej 0,3 centa na dźwiękach syntetycznych p
 | [`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md) | Teoria, algorytmy, architektura, sprzęt, etapy i źródła |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Plan implementacji etapów 1–4 |
 | [`AGENTS.md`](AGENTS.md) | Zasady pracy z kodem, testy, commity |
+| `crates/` | Kod: pomiar (`core`), syntezator testowy (`synth`), zapis (`store`), wiersz poleceń (`cli`) |
 | `lab/ui-prototype/` | Prototyp interfejsu w `egui` z wbudowanym syntezatorem |
 | `lab/physics.py` | Inharmoniczność, krzywa docelowa, obrót kołka, dudnienia |
 | `lab/sim.py` | Dokładność pomiaru jednej struny w szumie |
 | `lab/unison.py` | Kiedy w widmie widać osobne struny chóru |
 | `cog.toml` | Reguły commitów dla cocogitto |
 
-Układ `crates/` oraz polecenia `cargo` opisane w `AGENTS.md` to stan docelowy.
+Układ i polecenia w `AGENTS.md` opisują stan docelowy; części z nich jeszcze nie ma.
 
 ## Uruchomienie
+
+### Pomiar nagrania
+
+Potrzebny Rust z `rustup`; wersję wskazuje `rust-toolchain.toml`.
+
+```bash
+cargo run --release -p muzykant-cli -- analyze synth --key 49        # dźwięk próbny
+cargo run --release -p muzykant-cli -- analyze a4.wav --key 49 --strings 1
+cargo run --release -p muzykant-cli -- bench                         # dokładność i czas
+```
+
+`--strings` to liczba strun, które brzmią, czyli nie są stłumione klinem.
 
 ### Symulacje
 

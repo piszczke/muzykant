@@ -1,0 +1,89 @@
+//! Mono WAV in 32-bit float. Reading accepts whatever recorders produce.
+
+use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
+use std::path::Path;
+
+#[derive(Debug, thiserror::Error)]
+pub enum WavError {
+    #[error("cannot read or write WAV: {0}")]
+    Wav(#[from] hound::Error),
+    #[error("WAV has no samples")]
+    Empty,
+}
+
+pub struct Recording {
+    pub sample_rate: u32,
+    pub samples: Vec<f32>,
+}
+
+/// Reads one channel. In multichannel files the loudest one is taken, because
+/// averaging spaced microphones can cancel partials.
+pub fn read(path: &Path) -> Result<Recording, WavError> {
+    let mut reader = WavReader::open(path)?;
+    let spec = reader.spec();
+    let all: Vec<f32> = match spec.sample_format {
+        SampleFormat::Float => reader.samples::<f32>().collect::<Result<_, _>>()?,
+        SampleFormat::Int => {
+            let full = (1u64 << (spec.bits_per_sample - 1)) as f32;
+            reader.samples::<i32>().map(|s| s.map(|v| v as f32 / full)).collect::<Result<_, _>>()?
+        }
+    };
+    let channels = usize::from(spec.channels.max(1));
+    let energy = |c: usize| -> f64 {
+        all.iter().skip(c).step_by(channels).map(|x| f64::from(*x).powi(2)).sum()
+    };
+    let loudest = (0..channels).max_by(|a, b| energy(*a).total_cmp(&energy(*b))).unwrap_or(0);
+    let samples: Vec<f32> = all.iter().skip(loudest).step_by(channels).copied().collect();
+    if samples.is_empty() {
+        return Err(WavError::Empty);
+    }
+    Ok(Recording { sample_rate: spec.sample_rate, samples })
+}
+
+pub fn write(path: &Path, sample_rate: u32, samples: &[f32]) -> Result<(), WavError> {
+    let spec = WavSpec {
+        channels: 1,
+        sample_rate,
+        bits_per_sample: 32,
+        sample_format: SampleFormat::Float,
+    };
+    let mut writer = WavWriter::create(path, spec)?;
+    for s in samples {
+        writer.write_sample(*s)?;
+    }
+    writer.finalize()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn float_mono_round_trip_is_exact() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.wav");
+        let x = [0.0, 0.5, -0.25, 1.0e-6];
+        write(&path, 48_000, &x).unwrap();
+        let r = read(&path).unwrap();
+        assert_eq!((r.sample_rate, r.samples.as_slice()), (48_000, x.as_slice()));
+    }
+
+    #[test]
+    fn stereo_16_bit_gives_the_louder_channel() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.wav");
+        let spec = WavSpec {
+            channels: 2,
+            sample_rate: 44_100,
+            bits_per_sample: 16,
+            sample_format: SampleFormat::Int,
+        };
+        let mut w = WavWriter::create(&path, spec).unwrap();
+        for v in [10i16, 16384, -10, -16384] {
+            w.write_sample(v).unwrap();
+        }
+        w.finalize().unwrap();
+        assert_eq!(read(&path).unwrap().samples, [0.5, -0.5]);
+    }
+}
