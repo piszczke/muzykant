@@ -1,30 +1,39 @@
 use crate::{
-    engine::Engine,
+    engine::{Engine, Event},
+    i18n,
     input::{self, Input, Source},
-    state::{Intent, State},
+    keeper::{Command, Keeper, Reply},
+    session::Session,
+    state::{Intent, Screen, State},
     theme, view,
 };
 use eframe::egui;
-use muzykant_core::KeyIndex;
-use std::sync::atomic::Ordering;
+use muzykant_core::{KeyIndex, Measurement, TargetCurve};
+use muzykant_store::Piano;
+use std::{path::PathBuf, sync::atomic::Ordering};
 
 pub struct Options {
     pub source: Source,
     pub key: KeyIndex,
     pub a4_hz: f64,
     pub show_frame_time: bool,
+    /// Folder with the database and recordings.
+    pub folder: PathBuf,
 }
 
 pub struct App {
     state: State,
     running: Option<(Input, Engine)>,
+    keeper: Keeper,
     frames: Option<FrameTimes>,
 }
 
 impl App {
     pub fn new(ctx: &egui::Context, options: Options) -> Self {
         theme::apply(ctx);
+        let repaint = ctx.clone();
         let mut app = Self {
+            keeper: Keeper::start(options.folder, move || repaint.request_repaint()),
             state: State::new(options.key, options.a4_hz, options.source.clone()),
             running: None,
             frames: options.show_frame_time.then(FrameTimes::default),
@@ -69,11 +78,148 @@ impl App {
 
     fn carry_out(&mut self, ctx: &egui::Context, intent: Intent) {
         match intent {
-            Intent::SelectKey(key) => self.state.select_key(key),
+            Intent::SelectKey(key) => {
+                if let (Screen::Guide, Some(s)) = (self.state.screen, &mut self.state.session) {
+                    s.go_to(key);
+                }
+                self.state.select_key(key);
+            }
             Intent::SetSounding(n) => self.state.set_sounding(n),
             Intent::SelectSource(source) => return self.start(ctx, source),
+            Intent::Show(screen) => self.state.screen = screen,
+            Intent::Begin => {
+                let form = &self.state.form;
+                let command = Command::Begin {
+                    id: form.id,
+                    profile: form.profile(),
+                    device: self.state.source.label(),
+                };
+                self.keep(command);
+            }
+            Intent::Skip => {
+                if let Some(s) = &mut self.state.session
+                    && let Some(key) = s.skip()
+                {
+                    let run = s.run;
+                    self.keep(Command::Skip { run, key });
+                }
+                self.follow_session();
+            }
+            Intent::TakeBack => {
+                if let Some(s) = &mut self.state.session
+                    && let Some(key) = s.take_back()
+                {
+                    let run = s.run;
+                    self.state.offsets[key.slot()] = None;
+                    self.state.last_saved = None;
+                    self.keep(Command::TakeBack { run, key });
+                }
+                self.follow_session();
+            }
+            Intent::Finish => {
+                if let Some(s) = &self.state.session {
+                    let command = Command::Finish { piano: s.piano.clone(), run: s.run };
+                    self.keep(command);
+                }
+            }
         }
         self.retarget();
+    }
+
+    fn keep(&mut self, command: Command) {
+        // The keeper has already said why it stopped, unless it has just died.
+        if !self.keeper.send(command) && self.state.notice.is_none() {
+            self.state.notice = Some(i18n::store_failed("—"));
+        }
+    }
+
+    /// Shows the key the session asks for.
+    fn follow_session(&mut self) {
+        if let Some(key) = self.state.session.as_ref().and_then(Session::current) {
+            self.state.select_key(key);
+        }
+        self.retarget();
+    }
+
+    /// During a guided pass a settled reading is saved at once and the next key comes up.
+    fn on_event(&mut self, event: Event, sample_rate: u32) {
+        let reading = match &event {
+            Event::Settled { task, result: Ok(m), audio }
+                if self.state.screen == Screen::Guide && *task == self.state.task() =>
+            {
+                Some((Box::new(m.clone()), audio.clone()))
+            }
+            _ => None,
+        };
+        self.state.apply_event(event);
+        let Some((measurement, audio)) = reading else { return };
+        let Some(s) = &mut self.state.session else { return };
+        if s.accept(&measurement) {
+            let (run, key) = (s.run, measurement.key);
+            self.state.notice = None;
+            self.state.last_saved =
+                Some((key, self.state.curve.offset_cents(key, measurement.f1_hz)));
+            self.keep(Command::Strike { run, measurement, sample_rate, audio });
+            self.follow_session();
+        }
+    }
+
+    fn begin(
+        &mut self,
+        ctx: &egui::Context,
+        piano: Piano,
+        run: i64,
+        readings: &[Measurement],
+        skipped: &[KeyIndex],
+    ) {
+        let state = &mut self.state;
+        let new_pitch = state.curve.a4_hz != piano.profile.a4_hz;
+        state.map = piano.profile.map.clone();
+        state.curve = TargetCurve::typical(piano.profile.a4_hz);
+        state.offsets = [None; KeyIndex::COUNT];
+        for m in readings {
+            state.offsets[m.key.slot()] = Some(state.curve.offset_cents(m.key, m.f1_hz));
+        }
+        let done: Vec<_> = readings.iter().map(|m| m.key).collect();
+        state.session = Some(Session::new(piano, run, &done, skipped));
+        state.last_saved = None;
+        state.screen = Screen::Guide;
+        if new_pitch {
+            // The spectrum columns are laid out for the pitch of A4.
+            self.start(ctx, self.state.source.clone());
+        }
+        self.follow_session();
+    }
+
+    fn on_reply(&mut self, ctx: &egui::Context, reply: Reply) {
+        match reply {
+            Reply::Pianos(p) => self.state.pianos = p,
+            Reply::Begun { piano, run, readings, skipped } => {
+                self.begin(ctx, *piano, run, &readings, &skipped);
+            }
+            Reply::NotSaved { key, reason } => {
+                if let Some(s) = &mut self.state.session {
+                    s.reopen(key);
+                }
+                self.state.offsets[key.slot()] = None;
+                self.state.last_saved = None;
+                self.state.notice = Some(i18n::not_saved(key, &reason));
+                self.follow_session();
+            }
+            Reply::Finished(d) => {
+                self.state.curve = d.curve.clone();
+                for k in &d.keys {
+                    self.state.offsets[k.key.slot()] = Some(k.offset_cents);
+                }
+                self.state.summary = Some(d);
+                self.state.session = None;
+                self.state.screen = Screen::Summary;
+                self.state.select_key(self.state.key);
+                self.retarget();
+            }
+            Reply::NothingToShow => self.state.notice = Some(i18n::NOTHING_MEASURED.into()),
+            Reply::Failed(reason) => self.state.notice = Some(i18n::store_failed(&reason)),
+        }
     }
 }
 
@@ -81,13 +227,19 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         if let Some((input, engine)) = &self.running {
-            for event in engine.events.try_iter() {
-                self.state.apply_event(event);
-            }
             for row in engine.rows.try_iter() {
                 self.state.apply_row(row);
             }
             self.state.dropouts = input.dropouts.load(Ordering::Relaxed);
+            let sample_rate = input.sample_rate;
+            let events: Vec<_> = engine.events.try_iter().collect();
+            for event in events {
+                self.on_event(event, sample_rate);
+            }
+        }
+        let replies: Vec<_> = self.keeper.replies.try_iter().collect();
+        for reply in replies {
+            self.on_reply(&ctx, reply);
         }
         if let Some(times) = &mut self.frames {
             times.add(ctx.input(|i| i.unstable_dt), frame.info().cpu_usage);

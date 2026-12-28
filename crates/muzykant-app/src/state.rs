@@ -3,12 +3,15 @@
 use crate::{
     engine::{Event, Row, Task},
     input::Source,
+    session::Session,
     widgets::{Needle, Waterfall},
 };
 use muzykant_core::{
     KeyIndex, Measurement, Rejection, StringMap, TargetCurve,
+    diagnosis::Diagnosis,
     display::{COLUMNS, ZOOM_COLUMNS},
 };
+use muzykant_store::{NewPiano, Piano};
 
 /// Last known reading of the current key.
 #[derive(Clone, Debug)]
@@ -21,7 +24,95 @@ pub struct Reading {
     pub stale: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Screen {
+    #[default]
+    Meter,
+    Profile,
+    /// The meter, but the app decides which key comes next.
+    Guide,
+    Summary,
+}
+
+/// Piano profile being edited.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Form {
+    pub id: Option<i64>,
+    pub name: String,
+    pub model: String,
+    pub notes: String,
+    pub a4_hz: f64,
+    /// First key with two strings, with three, and with plain wire.
+    pub two: u8,
+    pub three: u8,
+    pub plain: u8,
+    /// Kept as it is unless the numbers above are changed.
+    map: StringMap,
+}
+
+impl Form {
+    pub fn new(a4_hz: f64) -> Self {
+        let (name, model, notes) = Default::default();
+        Self::fill(None, NewPiano { name, model, notes, a4_hz, map: StringMap::default() })
+    }
+
+    pub fn edit(piano: &Piano) -> Self {
+        Self::fill(Some(piano.id), piano.profile.clone())
+    }
+
+    fn fill(id: Option<i64>, p: NewPiano) -> Self {
+        let (two, three, plain) = Self::borders(&p.map);
+        Self {
+            id,
+            name: p.name,
+            model: p.model,
+            notes: p.notes,
+            a4_hz: p.a4_hz,
+            two,
+            three,
+            plain,
+            map: p.map,
+        }
+    }
+
+    fn borders(map: &StringMap) -> (u8, u8, u8) {
+        let first = |n| KeyIndex::all().find(|k| map.strings(*k) >= n).map_or(88, KeyIndex::get);
+        (first(2), first(3), map.first_plain().get())
+    }
+
+    pub fn is_complete(&self) -> bool {
+        !self.name.trim().is_empty()
+    }
+
+    pub fn profile(&self) -> NewPiano {
+        let mut map = self.map.clone();
+        if Self::borders(&map) != (self.two, self.three, self.plain) {
+            for key in KeyIndex::all() {
+                let k = key.get();
+                map.set_strings(key, 1 + u8::from(k >= self.two) + u8::from(k >= self.three));
+            }
+            if let Some(key) = KeyIndex::new(self.plain) {
+                map.set_first_plain(key);
+            }
+        }
+        NewPiano {
+            name: self.name.trim().into(),
+            model: self.model.trim().into(),
+            notes: self.notes.trim().into(),
+            a4_hz: self.a4_hz,
+            map,
+        }
+    }
+}
+
 pub struct State {
+    pub screen: Screen,
+    pub form: Form,
+    pub pianos: Vec<Piano>,
+    pub session: Option<Session>,
+    /// Last key saved in this session and its offset.
+    pub last_saved: Option<(KeyIndex, f64)>,
+    pub summary: Option<Box<Diagnosis>>,
     pub key: KeyIndex,
     pub sounding: u8,
     pub map: StringMap,
@@ -52,12 +143,24 @@ pub enum Intent {
     SelectKey(KeyIndex),
     SetSounding(u8),
     SelectSource(Source),
+    Show(Screen),
+    /// Start or resume a run on the piano in the form.
+    Begin,
+    Skip,
+    TakeBack,
+    Finish,
 }
 
 impl State {
     pub fn new(key: KeyIndex, a4_hz: f64, source: Source) -> Self {
         let map = StringMap::default();
         Self {
+            screen: Screen::default(),
+            form: Form::new(a4_hz),
+            pianos: Vec::new(),
+            session: None,
+            last_saved: None,
+            summary: None,
             key,
             sounding: map.strings(key),
             map,
@@ -182,6 +285,27 @@ mod tests {
             chorus: Chorus { sounding: 1, pitches_hz: Vec::new(), resolution_cents: 0.0 },
             dsp_version: DSP_VERSION,
         }
+    }
+
+    #[test]
+    fn untouched_map_survives_the_form_and_a_changed_one_is_rebuilt() {
+        let mut map = StringMap::default();
+        // Not expressible with three borders.
+        map.set_strings(KeyIndex::A4, 2);
+        let profile = NewPiano {
+            name: "Salon".into(),
+            model: String::new(),
+            notes: String::new(),
+            a4_hz: 440.0,
+            map: map.clone(),
+        };
+        let mut form = Form::edit(&Piano { id: 3, profile });
+        assert_eq!(form.profile().map, map);
+        (form.two, form.three, form.plain) = (11, 30, 29);
+        let built = form.profile().map;
+        let strings = |k| built.strings(KeyIndex::new(k).unwrap());
+        assert_eq!([10, 11, 29, 30, 49].map(strings), [1, 2, 2, 3, 3]);
+        assert_eq!(built.first_plain().get(), 29);
     }
 
     #[test]

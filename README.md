@@ -9,7 +9,7 @@ Stroik do pianina w Ruście. Mierzy 88 klawiszy, liczy krzywą docelową dla kon
 
 *Zrzut z prototypu, na danych syntetycznych.*
 
-> **Status: początek prac.** Stroika do użycia na instrumencie jeszcze nie ma. Działa pomiar nagrań WAV z wiersza poleceń i okno miernika: widmo, wodospad, igła i zbliżenie na struny. Całość sprawdzona na dźwiękach syntetycznych, ale nie na prawdziwym pianinie.
+> **Status: początek prac.** Stroika do użycia na instrumencie jeszcze nie ma. Działa pomiar nagrań WAV z wiersza poleceń i okno: miernik (widmo, wodospad, igła, zbliżenie na struny) oraz diagnoza całego pianina z zapisem do bazy. Całość sprawdzona na dźwiękach syntetycznych, ale nie na prawdziwym pianinie.
 
 ## Dlaczego nie zwykły stroik
 
@@ -73,6 +73,8 @@ cargo run -p muzykant-app -- --input synth          # pianino próbne, bez mikro
 cargo run -p muzykant-app -- --input a4.wav --key 49
 cargo run -p muzykant-app                           # domyślny mikrofon
 ```
+
+Przycisk „Diagnoza” prowadzi przez 88 klawiszy i zapisuje każdy odczyt od razu, więc można przerwać i wrócić. Dane leżą w `%LOCALAPPDATA%\muzykant` (Windows) albo `~/.local/share/muzykant` (Linux); inny folder podasz przez `--db`. Ten sam folder czyta `muzykant-cli report --db`.
 
 Plik `.exe` dla Windows buduje się w WSL (potrzebny `mingw-w64`):
 

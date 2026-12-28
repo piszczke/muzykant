@@ -3,7 +3,8 @@
 use crate::{
     i18n,
     input::Source,
-    state::{Intent, State},
+    screens,
+    state::{Intent, Screen, State},
     theme, widgets,
 };
 use eframe::egui::{
@@ -12,7 +13,6 @@ use eframe::egui::{
 };
 
 const HEADER: f32 = 52.0;
-const KEYBOARD: f32 = 96.0;
 const SPECTRUM: f32 = 84.0;
 
 pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
@@ -22,6 +22,18 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     let area = full.shrink2(vec2(theme::MARGIN, 0.0));
     let header = Rect::from_min_size(area.min, vec2(area.width(), HEADER));
     child(ui, header, |ui| top_bar(ui, state, &mut intents));
+    let below = Rect::from_min_max(header.left_bottom(), area.max);
+    match state.screen {
+        Screen::Meter | Screen::Guide => {}
+        Screen::Profile => {
+            child(ui, below, |ui| screens::profile(ui, state, &mut intents));
+            return intents;
+        }
+        Screen::Summary => {
+            child(ui, below, |ui| screens::summary(ui, state));
+            return intents;
+        }
+    }
 
     let cards_height = (full.height() * 0.28).clamp(200.0, 300.0);
     let cards = Rect::from_min_max(
@@ -29,12 +41,12 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
         pos2(area.right(), full.bottom() - theme::MARGIN * 0.8),
     );
     let keys = Rect::from_min_max(
-        pos2(area.left(), cards.top() - KEYBOARD - theme::GAP * 0.6),
+        pos2(area.left(), cards.top() - widgets::KEYBOARD_HEIGHT - theme::GAP * 0.6),
         pos2(area.right(), cards.top() - theme::GAP * 0.6),
     );
     let sound = Rect::from_min_max(header.left_bottom(), pos2(area.right(), keys.top() - 6.0));
     picture(ui, sound, state);
-    if let Some(key) = widgets::keyboard(ui, keys, state.key, &state.offsets) {
+    if let Some(key) = widgets::keyboard(ui, keys, Some(state.key), &state.offsets) {
         intents.push(Intent::SelectKey(key));
     }
     let [a, b, c] = columns(cards, [0.33, 0.38, 0.29]);
@@ -45,7 +57,7 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     intents
 }
 
-fn child<R>(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
+pub(crate) fn child<R>(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.scope_builder(UiBuilder::new().max_rect(rect), add).inner
 }
 
@@ -59,7 +71,7 @@ fn columns<const N: usize>(rect: Rect, shares: [f32; N]) -> [Rect; N] {
     })
 }
 
-fn card(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui)) {
+pub(crate) fn card(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui)) {
     let radius = CornerRadius::same(theme::RADIUS);
     ui.painter().rect_filled(rect, radius, theme::PANEL);
     let border = Stroke::new(1.0, theme::LINE);
@@ -67,7 +79,7 @@ fn card(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui)) {
     child(ui, rect.shrink(theme::CARD_PADDING), add);
 }
 
-fn text(s: impl Into<String>, size: f32, color: Color32) -> RichText {
+pub(crate) fn text(s: impl Into<String>, size: f32, color: Color32) -> RichText {
     RichText::new(s).size(size).color(color)
 }
 
@@ -75,6 +87,12 @@ fn top_bar(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
         ui.label(text(i18n::APP, theme::TITLE, theme::TEXT));
         ui.add_space(theme::GAP);
+        if matches!(state.screen, Screen::Profile | Screen::Summary) {
+            if ui.button(i18n::BACK).clicked() {
+                intents.push(Intent::Show(Screen::Meter));
+            }
+            return;
+        }
         let step = |by: i16| state.key.offset(by);
         for (sign, hint, by) in [("−", i18n::PREVIOUS_KEY, -1), ("+", i18n::NEXT_KEY, 1)] {
             let button = ui.add_enabled(step(by).is_some(), egui::Button::new(sign));
@@ -85,8 +103,14 @@ fn top_bar(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
                 intents.extend(step(by).map(Intent::SelectKey));
             }
         }
+        ui.add_space(theme::GAP);
+        if let (Screen::Guide, Some(session)) = (state.screen, &state.session) {
+            screens::guide_bar(ui, state, session, intents);
+        } else if ui.button(i18n::DIAGNOSIS).clicked() {
+            intents.push(Intent::Show(Screen::Profile));
+        }
         let strings = state.map.strings(state.key);
-        if strings > 1 {
+        if strings > 1 && state.screen == Screen::Meter {
             ui.add_space(theme::GAP);
             ui.label(text(i18n::SOUNDING, theme::BODY, theme::MUTED));
             for n in 1..=strings {
@@ -149,6 +173,12 @@ fn picture(ui: &mut Ui, rect: Rect, state: &mut State) {
 }
 
 fn verdict(ui: &mut Ui, state: &State) {
+    if state.screen == Screen::Guide
+        && state.session.as_ref().is_some_and(|s| s.current().is_none())
+    {
+        ui.label(text(i18n::ALL_DONE, theme::VALUE, theme::IN_TUNE));
+        return;
+    }
     ui.label(text(i18n::key_name(state.key), theme::VALUE, theme::TEXT));
     let fresh = state.reading.as_ref().filter(|r| !r.stale);
     let old = state.reading.as_ref().filter(|r| r.stale);

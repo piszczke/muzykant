@@ -1,6 +1,9 @@
 //! All Polish text and the only place where keys get names.
 
-use muzykant_core::{KeyIndex, Rejection};
+use muzykant_core::{
+    KeyIndex, Rejection,
+    diagnosis::{Advice, Suspicion},
+};
 
 pub const APP: &str = "muzykant";
 pub const INPUT: &str = "Wejście";
@@ -100,6 +103,95 @@ pub fn spread(cents: f64) -> String {
 
 pub fn strings_visible(seen: usize, of: u8) -> String {
     format!("Widać {seen} z {of} strun")
+}
+
+pub const DIAGNOSIS: &str = "Diagnoza";
+pub const PROFILE_TITLE: &str = "Które pianino?";
+pub const PROFILE_HELP: &str = "Apka przejdzie z Tobą przez 88 klawiszy, od najniższego. Uderzaj raz, średnio mocno, i przytrzymaj klawisz. Każdy odczyt zapisuje się od razu, więc możesz przerwać i wrócić.";
+pub const NEW_PIANO: &str = "Nowe pianino";
+pub const PIANO_NAME: &str = "Nazwa";
+pub const PIANO_MODEL: &str = "Marka i model";
+pub const PIANO_NOTES: &str = "Uwagi";
+pub const PIANO_A4: &str = "Wysokość a¹ (Hz)";
+pub const MAP_HELP: &str = "Zajrzyj do środka i policz struny. Od którego klawisza zaczynają się:";
+pub const MAP_TWO: &str = "dwie struny";
+pub const MAP_THREE: &str = "trzy struny";
+pub const MAP_PLAIN: &str = "struny bez owijki";
+pub const BEGIN: &str = "Zacznij lub wznów";
+pub const BACK: &str = "Wróć do miernika";
+pub const TAKE_BACK: &str = "Cofnij";
+pub const SKIP: &str = "Pomiń";
+pub const FINISH: &str = "Podsumuj";
+pub const ALL_DONE: &str = "Wszystkie klawisze gotowe";
+pub const NOTHING_MEASURED: &str = "Nie ma jeszcze żadnego odczytu, więc nie ma czego podsumować.";
+pub const SUSPECTS: &str = "Do sprawdzenia";
+pub const NO_SUSPECTS: &str = "Żaden klawisz nie odstaje.";
+pub const IN_TOLERANCE: &str = "klawiszy w tolerancji";
+pub const UNCLEAR_HELP: &str =
+    "Niejasne: wysokość się zgadza, ale strun nie da się rozróżnić. Unison sprawdź z klinami.";
+
+pub fn progress(done: usize, skipped: usize) -> String {
+    if skipped == 0 {
+        format!("{done} z 88")
+    } else {
+        format!("{done} z 88, pominięte: {skipped}")
+    }
+}
+
+pub fn saved(key: KeyIndex, cents: f64) -> String {
+    format!("Zapisane: {} {} c", key_name(key), signed(cents, 1))
+}
+
+pub fn not_saved(key: KeyIndex, reason: &str) -> String {
+    format!("Nie udało się zapisać klawisza {}: {reason}. Uderz go jeszcze raz.", key_name(key))
+}
+
+pub fn store_failed(reason: &str) -> String {
+    format!("Baza pomiarów nie działa: {reason}")
+}
+
+pub fn advice(a: Advice) -> &'static str {
+    match a {
+        Advice::FineTuning => "Można stroić dokładnie",
+        Advice::PitchRaiseFirst => "Najpierw przejście zgrubne",
+        Advice::CallTechnician => "Najpierw stroiciel",
+    }
+}
+
+pub fn advice_reason(a: Advice, median_cents: f64) -> String {
+    let median = signed(median_cents, 1);
+    match a {
+        Advice::FineTuning => format!("Całość leży {median} centa od krzywej tego pianina."),
+        Advice::PitchRaiseFirst => format!(
+            "Całość leży {median} centa od celu. Po takiej zmianie naciągu wcześniejsze struny znów się rozstroją."
+        ),
+        Advice::CallTechnician => format!(
+            "Całość leży {median} centa od celu, czyli ok. pół tonu. Podciąganie grozi zerwaniem strun."
+        ),
+    }
+}
+
+pub fn suspicion(s: Suspicion) -> String {
+    match s {
+        Suspicion::WideSpread(c) => format!("struny rozjechane o {} centa", number(c, 1)),
+        Suspicion::StandsOut(c) => format!("odstaje od sąsiadów o {} centa", signed(c, 1)),
+        Suspicion::OddInharmonicity(r) => {
+            format!("nietypowa inharmoniczność, {} raza względem sąsiadów", number(r, 1))
+        }
+        Suspicion::NoReading => "brak odczytu".into(),
+    }
+}
+
+pub fn shares(out: f64, unclear: f64) -> String {
+    format!("Poza tolerancją: {}%   Niejasne: {}%", number(out, 0), number(unclear, 0))
+}
+
+pub fn measured_keys(n: usize) -> String {
+    format!("Zmierzone klawisze: {n} z 88")
+}
+
+pub fn from_key(what: &str, key: u8) -> String {
+    KeyIndex::new(key).map_or_else(|| what.into(), |k| format!("{what} ({})", key_name(k)))
 }
 
 #[cfg(test)]

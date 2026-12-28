@@ -275,7 +275,7 @@ lab/                notatniki Python do prototypów algorytmów
 docs/               KNOWLEDGE.md, ROADMAP.md, adr/
 ```
 
-Wątek audio tylko kopiuje próbki do bufora. DSP publikuje gotowe wiersze i zdarzenia. GUI niczego nie liczy.
+Bazę obsługuje osobny wątek (`keeper`), więc wolny dysk nie zatrzymuje obrazu, a zamknięcie okna czeka na dokończenie zapisu. Wątek audio tylko kopiuje próbki do bufora. DSP publikuje gotowe wiersze i zdarzenia. GUI niczego nie liczy.
 
 ### Wersje sprawdzone w crates.io 2026-12-27
 
@@ -301,7 +301,8 @@ Odrzucone na teraz: Tauri i Dioxus (na desktopie domyślnie webview, więc strum
 - `run`: rodzaj (diagnoza, zgrubny, dokładny, weryfikacja), A4, temperacja, krzywa, urządzenie, `dsp_version`, temperatura, wilgotność
 - `strike`: klawisz, struna lub cały chór, `f1_hz`, `b`, `spread`, pewność, partiale, ścieżka WAV
 - `curve`: wersja algorytmu, parametry, 88 punktów
-- `action`: polecenie, wynik, czas
+- `action`: polecenie, wynik, czas (dojdzie migracją w etapie 4)
+- `skipped_key`: klawisze pominięte w runie
 
 W bazie trzymamy Hz (`f64`). Centy liczymy z Hz i krzywej, bo krzywa może się zmienić.
 

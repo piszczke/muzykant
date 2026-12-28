@@ -6,6 +6,7 @@ use eframe::egui;
 use muzykant_app::{
     app::{App, Options},
     input::Source,
+    keeper,
 };
 use muzykant_core::KeyIndex;
 
@@ -25,6 +26,9 @@ struct Args {
     /// Mierzy czas klatki i wypisuje go co 300 klatek.
     #[arg(long)]
     frame_time: bool,
+    /// Folder z bazą i nagraniami. Domyślnie w danych użytkownika.
+    #[arg(long)]
+    db: Option<std::path::PathBuf>,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -34,6 +38,7 @@ fn main() -> anyhow::Result<()> {
         key: KeyIndex::new(args.key).context("klawisz musi mieć numer od 1 do 88")?,
         a4_hz: args.a4.clamp(380.0, 480.0),
         show_frame_time: args.frame_time,
+        folder: args.db.unwrap_or_else(keeper::default_folder),
     };
     let viewport = egui::ViewportBuilder::default()
         .with_inner_size([1368.0, 912.0])

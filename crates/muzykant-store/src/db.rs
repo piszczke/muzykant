@@ -279,6 +279,14 @@ impl Db {
         Ok(())
     }
 
+    pub fn unskip_key(&self, run: i64, key: KeyIndex) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM skipped_key WHERE run_id = ?1 AND key = ?2",
+            params![run, key.get()],
+        )?;
+        Ok(())
+    }
+
     pub fn skipped_keys(&self, run: i64) -> Result<Vec<KeyIndex>> {
         let mut q =
             self.conn.prepare("SELECT key FROM skipped_key WHERE run_id = ?1 ORDER BY key")?;

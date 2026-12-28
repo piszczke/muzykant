@@ -95,12 +95,14 @@ pub fn is_black(key: KeyIndex) -> bool {
     matches!(key.midi() % 12, 1 | 3 | 6 | 8 | 10)
 }
 
+pub const KEYBOARD_HEIGHT: f32 = 96.0;
+
 /// 88 equal columns under the waterfall, so that sound falls onto its key.
 /// Returns the key that was clicked.
 pub fn keyboard(
     ui: &mut Ui,
     rect: Rect,
-    current: KeyIndex,
+    current: Option<KeyIndex>,
     offsets: &[Option<f64>; KeyIndex::COUNT],
 ) -> Option<KeyIndex> {
     let width = rect.width() / KeyIndex::COUNT as f32;
@@ -129,7 +131,7 @@ pub fn keyboard(
                 );
             }
         }
-        if key == current {
+        if Some(key) == current {
             chosen = r;
         }
         if key.midi() % 12 == 0 {

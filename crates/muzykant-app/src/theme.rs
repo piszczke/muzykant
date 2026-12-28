@@ -34,11 +34,15 @@ pub fn font(size: f32) -> FontId {
     FontId::proportional(size)
 }
 
+/// Width of text blocks and forms, for comfortable reading.
+pub const COLUMN: f32 = 640.0;
+
 pub fn apply(ctx: &egui::Context) {
     let mut v = Visuals::dark();
     v.panel_fill = BACKGROUND;
     v.window_fill = PANEL;
     v.extreme_bg_color = BACKGROUND;
+    v.text_edit_bg_color = Some(WHITE_KEY);
     v.window_stroke = Stroke::new(1.0, LINE);
     v.selection.bg_fill = LOW.gamma_multiply(0.45);
     v.selection.stroke = Stroke::new(1.0, TEXT);
