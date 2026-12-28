@@ -124,7 +124,7 @@ fn obey(db: &mut Db, command: Command) -> Result<Option<Reply>, StoreError> {
                 }
                 None => Piano { id: db.add_piano(&profile)?, profile },
             };
-            let run = match db.unfinished_run(piano.id)? {
+            let run = match db.unfinished_run(piano.id, RunKind::Diagnosis)? {
                 // Readings at another pitch would not mix.
                 Some(r) if r.a4_hz == piano.profile.a4_hz => r.id,
                 _ => db.start_run(piano.id, RunKind::Diagnosis, piano.profile.a4_hz, &device)?,

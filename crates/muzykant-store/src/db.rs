@@ -1,4 +1,5 @@
 use crate::wav::{self, WavError};
+use muzykant_core::tuning::StopReason;
 use muzykant_core::{KeyIndex, Measurement, StringIndex, StringMap, TargetCurve};
 use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
 use rusqlite_migration::{M, Migrations};
@@ -8,7 +9,10 @@ use std::{
 };
 
 /// Append only: a published migration never changes.
-const STEPS: &[M<'static>] = &[M::up(include_str!("../migrations/0001_diagnosis.sql"))];
+const STEPS: &[M<'static>] = &[
+    M::up(include_str!("../migrations/0001_diagnosis.sql")),
+    M::up(include_str!("../migrations/0002_action.sql")),
+];
 const MIGRATIONS: Migrations<'static> = Migrations::from_slice(STEPS);
 
 #[derive(Debug, thiserror::Error)]
@@ -83,6 +87,31 @@ pub struct StoredStrike {
     pub measurement: Measurement,
     /// Absolute path of the recording.
     pub wav: PathBuf,
+}
+
+/// What became of one string during tuning.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Action {
+    pub key: KeyIndex,
+    pub string: StringIndex,
+    pub target_hz: f64,
+    pub from_hz: Option<f64>,
+    pub to_hz: Option<f64>,
+    /// `None` when the string reached its target.
+    pub stopped: Option<StopReason>,
+}
+
+const OUTCOMES: [(Option<StopReason>, &str); 6] = [
+    (None, "done"),
+    (Some(StopReason::NoResponse), "no_response"),
+    (Some(StopReason::WrongWay), "wrong_way"),
+    (Some(StopReason::TooHigh), "too_high"),
+    (Some(StopReason::Blind), "blind"),
+    (Some(StopReason::TooLow), "too_low"),
+];
+
+fn outcome_name(stopped: Option<StopReason>) -> &'static str {
+    OUTCOMES.iter().find(|(o, _)| *o == stopped).map_or("", |(_, n)| n)
 }
 
 /// A folder with the database and the recordings next to it.
@@ -198,9 +227,52 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The run to resume after a break.
-    pub fn unfinished_run(&self, piano_id: i64) -> Result<Option<Run>> {
-        Ok(self.runs(piano_id)?.into_iter().rev().find(|r| r.finished_at.is_none()))
+    /// The run of this kind to resume after a break.
+    pub fn unfinished_run(&self, piano_id: i64, kind: RunKind) -> Result<Option<Run>> {
+        let runs = self.runs(piano_id)?;
+        Ok(runs.into_iter().rev().find(|r| r.kind == kind && r.finished_at.is_none()))
+    }
+
+    pub fn add_action(&self, run: i64, a: &Action) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO action (run_id, key, string, target_hz, from_hz, to_hz, outcome, made_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                run,
+                a.key.get(),
+                a.string.get(),
+                a.target_hz,
+                a.from_hz,
+                a.to_hz,
+                outcome_name(a.stopped),
+                now()
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Oldest first.
+    pub fn actions(&self, run: i64) -> Result<Vec<Action>> {
+        let mut q = self.conn.prepare(
+            "SELECT key, string, target_hz, from_hz, to_hz, outcome FROM action
+             WHERE run_id = ?1 ORDER BY id",
+        )?;
+        let rows = q.query_map([run], |r| {
+            let outcome: String = r.get(5)?;
+            Ok(Action {
+                key: KeyIndex::new(r.get(0)?).ok_or_else(|| bad_column(0, "key"))?,
+                string: StringIndex::new(r.get(1)?).ok_or_else(|| bad_column(1, "string"))?,
+                target_hz: r.get(2)?,
+                from_hz: r.get(3)?,
+                to_hz: r.get(4)?,
+                stopped: OUTCOMES
+                    .iter()
+                    .find(|(_, n)| *n == outcome)
+                    .ok_or_else(|| bad_column(5, format!("unknown outcome {outcome}")))?
+                    .0,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Saves the sound first and the reading second, so a crash in between can leave
@@ -367,7 +439,8 @@ mod tests {
 
         let db = Db::open(dir.path()).unwrap();
         assert_eq!(db.pianos().unwrap(), [Piano { id: p, profile: piano() }]);
-        assert_eq!(db.unfinished_run(p).unwrap().unwrap().id, run);
+        assert_eq!(db.unfinished_run(p, RunKind::Diagnosis).unwrap().unwrap().id, run);
+        assert_eq!(db.unfinished_run(p, RunKind::Fine).unwrap(), None);
         let strikes = db.strikes(run).unwrap();
         assert_eq!(strikes.len(), 1);
         assert_eq!(strikes[0].measurement, m);
@@ -376,7 +449,37 @@ mod tests {
         assert_eq!(db.skipped_keys(run).unwrap(), [KeyIndex::FIRST]);
         assert_eq!(db.curve(run).unwrap(), Some(TargetCurve::typical(440.0)));
         db.finish_run(run).unwrap();
-        assert_eq!(db.unfinished_run(p).unwrap(), None);
+        assert_eq!(db.unfinished_run(p, RunKind::Diagnosis).unwrap(), None);
+    }
+
+    #[test]
+    fn database_of_the_first_version_is_upgraded_with_its_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = Connection::open(dir.path().join("muzykant.db")).unwrap();
+        MIGRATIONS.to_version(&mut conn, 1).unwrap();
+        let old = Db { conn, folder: dir.path().into() };
+        let p = old.add_piano(&piano()).unwrap();
+        let run = old.start_run(p, RunKind::Fine, 440.0, "test").unwrap();
+        drop(old);
+
+        let db = Db::open(dir.path()).unwrap();
+        assert_eq!(db.unfinished_run(p, RunKind::Fine).unwrap().unwrap().id, run);
+        let string = StringIndex::new(2).unwrap();
+        let done = Action {
+            key: KeyIndex::A4,
+            string,
+            target_hz: 440.0,
+            from_hz: Some(438.0),
+            to_hz: Some(440.1),
+            stopped: None,
+        };
+        let all: Vec<_> = OUTCOMES.iter().map(|(o, _)| Action { stopped: *o, ..done }).collect();
+        for a in &all {
+            db.add_action(run, a).unwrap();
+        }
+        assert_eq!(db.actions(run).unwrap(), all);
+        assert!(db.add_action(run, &Action { to_hz: None, ..done }).is_err(), "done, but unread");
+        assert!(db.add_action(run, &Action { to_hz: Some(0.0), ..done }).is_err());
     }
 
     #[test]

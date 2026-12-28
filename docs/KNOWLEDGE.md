@@ -301,7 +301,7 @@ Odrzucone na teraz: Tauri i Dioxus (na desktopie domyślnie webview, więc strum
 - `run`: rodzaj (diagnoza, zgrubny, dokładny, weryfikacja), A4, temperacja, krzywa, urządzenie, `dsp_version`, temperatura, wilgotność
 - `strike`: klawisz, struna lub cały chór, `f1_hz`, `b`, `spread`, pewność, partiale, ścieżka WAV
 - `curve`: wersja algorytmu, parametry, 88 punktów
-- `action`: polecenie, wynik, czas (dojdzie migracją w etapie 4)
+- `action`: struna, cel, wysokość przed i po, wynik (cel osiągnięty lub powód STOP), czas
 - `skipped_key`: klawisze pominięte w runie
 
 W bazie trzymamy Hz (`f64`). Centy liczymy z Hz i krzywej, bo krzywa może się zmienić.
