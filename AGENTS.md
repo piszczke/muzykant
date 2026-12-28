@@ -16,6 +16,7 @@ Status: projekt startuje. Jeśli opisanej części jeszcze nie ma, utwórz ją z
 | `crates/muzykant-app` | GUI, audio, wątki | zawierać logiki pomiaru |
 | `crates/muzykant-cli` | `analyze`, `replay`, `report`, `bench` | – |
 | `lab/` | prototypy w Pythonie | trafiać do wydania |
+| `tools/` | wersja, licencje, ikona, opis plików Windows | – |
 | `docs/adr/` | decyzje architektoniczne | – |
 
 ## Polecenia
@@ -116,13 +117,14 @@ Closes: #31
 - **Niezgodna** jest zmiana, po której starsza wersja nie otworzy bazy lub profilu instrumentu, albo inaczej działa flaga CLI lub format eksportu. API między crate'ami się nie liczy.
 - **Zmiana wyników pomiaru** na tych samych danych to `fix` lub `feat`, nigdy `refactor` ani `perf`. Wymaga stopki `DSP-Version: <nowy numer>` i p95 przed i po w treści.
 - **PR scalamy przez squash**: tytuł PR ma format nagłówka, opis PR niesie treść i stopki.
-- **Jedna wersja** na cały workspace, tagi `vX.Y.Z`. `v1.0.0` dopiero, gdy faza 5 (pierwsze strojenie) przejdzie na prawdziwym pianinie.
+- **Jedna wersja** na cały workspace, w `Cargo.toml`, tagi `vX.Y.Z`. Liczy ją `tools/version.py`, a tag i wydanie tworzy tylko właściciel workflowem `Release` (ADR 0006). `v1.0.0` dopiero, gdy faza 5 (pierwsze strojenie) przejdzie na prawdziwym pianinie.
 - Typ, zakres i składnię sprawdza `cog` (cocogitto, konfiguracja w `cog.toml`): hook `commit-msg` lokalnie, `cog verify` na tytule PR w CI. Długość, język i stopkę `DSP-Version` sprawdza autor.
 
 ```bash
 cog install-hook --all          # raz po sklonowaniu
-cog check                       # cała historia
-cog bump --auto --dry-run       # jaka będzie następna wersja
+python3 tools/version.py next   # jaka będzie następna wersja
+python3 tools/version.py notes  # opis następnego wydania
+python3 tools/version.py bump   # wpisuje ją do Cargo.toml, na osobnej gałęzi
 ```
 
 Repo używa formatu obiektów SHA-256, a `cog` 7.0 go nie obsługuje. Dlatego `cog install-hook`, `cog check` i `cog bump` kończą się błędem, a działa tylko `cog verify`. Hook zakładamy ręcznie:
@@ -141,4 +143,4 @@ Kod i nazwy po angielsku. Dokumentacja i UI po polsku; teksty UI w jednym pliku 
 - zmiana schematu bazy bez migracji
 - aktualizacja `egui` lub `wgpu` przy okazji innego zadania
 - dodawanie nagrań WAV do repo (najpierw rozmiar i miejsce)
-- tagi, wydania (`cog bump` bez `--dry-run`) i przepisywanie historii `main`
+- tagi, wydania (workflow `Release`) i przepisywanie historii `main`

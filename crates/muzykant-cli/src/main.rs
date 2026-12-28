@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand};
 
 /// Narzędzia wiersza poleceń stroika muzykant.
 #[derive(Parser)]
-#[command(version, about)]
+#[command(version = env!("MUZYKANT_VERSION"), about)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
