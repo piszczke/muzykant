@@ -73,7 +73,9 @@ rustup target add x86_64-pc-windows-gnu            # raz
 cargo build --release --target x86_64-pc-windows-gnu -p muzykant-app
 ```
 
-Pierwsze budowanie jest ciężkie. Przy 4 GB RAM ogranicz je do dwóch zadań (`CARGO_BUILD_JOBS=2`) i zostaw kilka GB wolnego na C:, bo tam rosną dysk i plik wymiany WSL.
+Pakiet `windows` potrzebuje przy tym ponad 2 GB RAM na jeden proces, więc przy 4 GB w WSL to się nie uda. Weź wtedy gotowy plik z CI: na GitHubie Actions → ostatni przebieg → artefakt `muzykant-windows` (trzeba być zalogowanym, plik znika po 14 dniach).
+
+Wersję linuksową przy 4 GB RAM buduj na dwóch zadaniach (`CARGO_BUILD_JOBS=2`) i zostaw kilka GB wolnego na C:, bo tam rosną dysk i plik wymiany WSL.
 
 ### Symulacje
 

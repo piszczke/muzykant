@@ -321,7 +321,7 @@ cargo build --release --target x86_64-pc-windows-gnu -p muzykant-app
 
 Prototyp z `egui`, `cpal` i `wasapi` zbudował się tak na Linuksie do poprawnego pliku `.exe`; na samym Windows nie był jeszcze uruchamiany **[sym]**.
 
-Buduj na mocniejszym komputerze albo w CI. Na Surface wystarczy skopiować jeden plik. Repo trzymaj w systemie plików WSL, nie w `/mnt/c`.
+Buduj na mocniejszym komputerze albo w CI: crate `windows` w trybie release przekracza 1,9 GB RAM na jeden proces (sprawdzone 2026-12-28 w WSL z 3,6 GB), a CI zapisuje `.exe` jako artefakt `muzykant-windows`. Na Surface wystarczy skopiować jeden plik. Repo trzymaj w systemie plików WSL, nie w `/mnt/c`.
 
 **Docker**
 
