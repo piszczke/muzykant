@@ -5,9 +5,9 @@
 
 Stroik do pianina w Ruście. Mierzy 88 klawiszy, liczy krzywą docelową dla konkretnego instrumentu i mówi, którą strunę i o ile naciągnąć. Docelowo natywna apka na Windows w jednym pliku `.exe`.
 
-![Szkic interfejsu: widmo i wodospad nad mapą klawiszy, karta akcji, igła i chór strun](docs/ui-szkic.png)
+![Okno muzykanta: widmo i wodospad nad mapą klawiszy, werdykt „Stroi”, igła, zbliżenie na struny i pięciolinia](docs/v0.1.0.png)
 
-*Zrzut z prototypu, na danych syntetycznych.*
+*Miernik na Windows. Gra wbudowane pianino próbne, czyli dźwięk syntetyczny.*
 
 > **Status: początek prac.** Stroika do użycia na instrumencie jeszcze nie ma. Działa pomiar nagrań WAV z wiersza poleceń i okno: miernik (widmo, wodospad, igła, zbliżenie na struny) diagnoza całego pianina z zapisem do bazy oraz strojenie struna po strunie ze strażnikiem złego kołka. Całość sprawdzona na dźwiękach syntetycznych, ale nie na prawdziwym pianinie.
 
@@ -44,7 +44,7 @@ Układ i polecenia w `AGENTS.md` opisują stan docelowy; części z nich jeszcze
 
 ## Pobieranie
 
-Gotowe programy dla Windows będą w [wydaniach](https://github.com/piszczke/muzykant/releases): `muzykant.exe` (okno) i `muzykant-cli.exe` (wiersz poleceń). Niczego nie trzeba instalować.
+Gotowe programy dla Windows są w [wydaniach](https://github.com/piszczke/muzykant/releases): `muzykant.exe` (okno) i `muzykant-cli.exe` (wiersz poleceń). Niczego nie trzeba instalować.
 
 Pliki nie mają jeszcze podpisu cyfrowego, więc Windows może pokazać ostrzeżenie „System Windows ochronił ten komputer”. Zanim klikniesz „Więcej informacji” i „Uruchom mimo to”, sprawdź, czy suma pliku zgadza się z `SHA256SUMS.txt` z tego samego wydania:
 
