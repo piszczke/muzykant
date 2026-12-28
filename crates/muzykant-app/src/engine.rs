@@ -2,7 +2,7 @@
 
 use muzykant_core::{
     KeyIndex, Measurement, Meter, MeterEvent, Rejection, Request, TargetCurve,
-    display::{SpectrumRows, Zoom, ZoomRow},
+    display::{SpectrumRow, SpectrumRows, Zoom, ZoomRow},
 };
 use rtrb::Consumer;
 use std::{
@@ -59,7 +59,7 @@ pub fn zoom_partial(key: KeyIndex) -> u32 {
 /// Pictures. Dropped when the GUI cannot keep up.
 #[derive(Debug)]
 pub enum Row {
-    Spectrum(Vec<f32>),
+    Spectrum(SpectrumRow),
     Zoom(ZoomRow),
 }
 

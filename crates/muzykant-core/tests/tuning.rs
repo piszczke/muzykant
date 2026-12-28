@@ -106,3 +106,19 @@ fn lever_on_the_wrong_pin_is_stopped_before_it_does_harm() {
     }
     assert!(caught >= 10, "only {caught} cases");
 }
+
+/// Whoever learns on the virtual piano must get past the diagnosis.
+#[test]
+fn practice_piano_may_be_fine_tuned() {
+    let piano = VirtualPiano::out_of_tune(7, 440.0);
+    let curve = TargetCurve::typical(440.0);
+    let mut cents: Vec<f64> = KeyIndex::all()
+        .flat_map(|k| {
+            piano.strings_hz(k.get()).iter().map(|f| curve.offset_cents(k, *f)).collect::<Vec<_>>()
+        })
+        .collect();
+    cents.sort_by(f64::total_cmp);
+    let (lo, median, hi) = (cents[0], cents[cents.len() / 2], cents[cents.len() - 1]);
+    println!("{lo:.1} {median:.1} {hi:.1}");
+    assert!(median.abs() < 20.0 && lo > -60.0, "{lo} {median}");
+}

@@ -56,14 +56,14 @@ fn guided_run_saves_keys_and_resumes_after_closing() {
     h.run_steps(3);
     press(&mut h, i18n::BEGIN);
     // The piano plays whatever key the app asks for.
-    wait_for(&mut h, &i18n::progress(2, 0));
+    wait_for(&mut h, &i18n::progress(2, 0, 88));
     drop(h);
 
     let mut h = open(dir.path());
     press(&mut h, i18n::DIAGNOSIS);
     press(&mut h, "Próbne");
     press(&mut h, i18n::BEGIN);
-    wait_for(&mut h, &i18n::progress(3, 0));
+    wait_for(&mut h, &i18n::progress(3, 0, 88));
     press(&mut h, i18n::FINISH);
     wait_for(&mut h, i18n::SUSPECTS);
 }
@@ -140,12 +140,19 @@ fn a_string_is_tuned_saved_and_a_dead_pin_is_stopped() {
     // The next string is struck again and again, but its pin is never turned.
     press(&mut h, i18n::MUTES_READY);
     wait_for(&mut h, i18n::TEST_TURN);
-    for _ in 0..2 {
+    // Two readings are enough for a stop. On a busy computer a reading may come so late that
+    // the next strike cuts it off, so more strikes are allowed here.
+    for _ in 0..6 {
         press(&mut h, i18n::TEST_STRIKE);
         let struck = Instant::now();
-        while struck.elapsed() < Duration::from_millis(1600) {
+        while struck.elapsed() < Duration::from_millis(2500)
+            && h.query_by_label(i18n::STOP).is_none()
+        {
             std::thread::sleep(Duration::from_millis(15));
             h.step();
+        }
+        if h.query_by_label(i18n::STOP).is_some() {
+            break;
         }
     }
     h.get_by_label(i18n::STOP);

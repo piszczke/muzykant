@@ -14,7 +14,7 @@ use muzykant_core::{
     diagnosis::Advice,
     tuning::{Op, Order},
 };
-use muzykant_store::Piano;
+use muzykant_store::{Piano, Settings};
 use std::{path::PathBuf, sync::atomic::Ordering};
 
 pub struct Options {
@@ -100,6 +100,10 @@ impl App {
                 } else {
                     self.state.select_key(key);
                 }
+            }
+            Intent::SetKeyboard(keyboard) => {
+                self.state.set_keyboard(keyboard);
+                self.keep(Command::SaveSettings(Settings { keyboard }));
             }
             Intent::SetSounding(n) => self.state.set_sounding(n),
             Intent::SelectSource(source) => return self.start(ctx, source),
@@ -330,6 +334,12 @@ impl App {
 
     fn on_reply(&mut self, ctx: &egui::Context, reply: Reply) {
         match reply {
+            // A piano chosen in the meantime knows its own keyboard.
+            Reply::Settings(s) if self.state.session.is_none() && self.state.work.is_none() => {
+                self.state.set_keyboard(s.keyboard);
+                self.retarget();
+            }
+            Reply::Settings(_) => {}
             Reply::Pianos(p) => self.state.pianos = p,
             Reply::Begun { piano, run, readings, skipped } => {
                 self.begin(ctx, *piano, run, &readings, &skipped);

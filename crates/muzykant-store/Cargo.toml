@@ -16,6 +16,7 @@ hound.workspace = true
 muzykant-core.workspace = true
 rusqlite.workspace = true
 rusqlite_migration.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 

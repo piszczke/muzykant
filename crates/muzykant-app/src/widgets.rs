@@ -5,7 +5,10 @@ use eframe::egui::{
     Align2, Color32, ColorImage, Painter, Pos2, Rect, Response, Role, Sense, Shape, Stroke,
     StrokeKind, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2,
 };
-use muzykant_core::KeyIndex;
+use muzykant_core::{
+    KeyIndex, KeyRange,
+    display::{COLUMNS, COLUMNS_PER_KEY, RANGE_DB, column_hz, hz_column},
+};
 
 /// Scrolling picture kept in a ring texture: one narrow upload per new row.
 pub struct Waterfall {
@@ -36,8 +39,8 @@ impl Waterfall {
         self.clear = true;
     }
 
-    /// Newest row at the top, falling down.
-    pub fn show(&mut self, ui: &Ui, rect: Rect) {
+    /// Newest row at the top, falling down. `across` is the visible part of the width.
+    pub fn show(&mut self, ui: &Ui, rect: Rect, across: (f32, f32)) {
         let blank = || ColorImage::filled([self.columns, self.rows], theme::BACKGROUND);
         let options = TextureOptions::LINEAR;
         let texture =
@@ -58,7 +61,8 @@ impl Waterfall {
         // Half a texel, so that the seam does not blend with the oldest row.
         let edge = 0.5 / self.rows as f32;
         let split = rect.top() + rect.height() * (1.0 - h);
-        let uv = |top: f32, bottom: f32| Rect::from_min_max(pos2(0.0, top), pos2(1.0, bottom));
+        let uv =
+            |top: f32, bottom: f32| Rect::from_min_max(pos2(across.0, top), pos2(across.1, bottom));
         let p = ui.painter();
         p.image(
             texture.id(),
@@ -91,28 +95,133 @@ pub fn spectrum(p: &Painter, rect: Rect, levels: &[f32]) {
     p.add(Shape::line(line, Stroke::new(1.5, theme::SPECTRUM_LINE)));
 }
 
+/// Frequency across the picture: every column of sound lies over its key.
+#[derive(Clone, Copy, Debug)]
+pub struct Axis {
+    pub rect: Rect,
+    pub keys: KeyRange,
+    pub a4_hz: f64,
+}
+
+impl Axis {
+    fn first(&self) -> usize {
+        self.keys.first().slot() * COLUMNS_PER_KEY
+    }
+
+    pub fn columns(&self) -> std::ops::Range<usize> {
+        self.first()..self.first() + self.keys.count() * COLUMNS_PER_KEY
+    }
+
+    /// Part of the texture, 0–1.
+    pub fn across(&self) -> (f32, f32) {
+        let c = self.columns();
+        (c.start as f32 / COLUMNS as f32, c.end as f32 / COLUMNS as f32)
+    }
+
+    pub fn x(&self, hz: f64) -> f32 {
+        let c = self.columns();
+        let t = (hz_column(hz, self.a4_hz) - c.start as f64) / c.len() as f64;
+        self.rect.left() + t as f32 * self.rect.width()
+    }
+
+    /// Column and frequency at a place on the screen.
+    fn at(&self, x: f32) -> (usize, f64) {
+        let c = self.columns();
+        let t = f64::from((x - self.rect.left()) / self.rect.width()).clamp(0.0, 1.0);
+        let column = c.start as f64 + t * c.len() as f64;
+        ((column as usize).min(c.end - 1), column_hz(column, self.a4_hz))
+    }
+}
+
+/// Small text that stays readable over the picture.
+fn tag(p: &Painter, at: Pos2, anchor: Align2, s: String, color: Color32) {
+    let galley = p.layout_no_wrap(s, theme::font(theme::SMALL - 1.0), color);
+    let r = anchor.anchor_size(at, galley.size());
+    p.rect_filled(r.expand2(vec2(3.0, 0.0)), 3.0, theme::BACKGROUND.gamma_multiply(0.75));
+    p.galley(r.min, galley, color);
+}
+
+/// Height in decibels. The marks move with the automatic gain, the numbers stay true.
+pub fn db_scale(p: &Painter, rect: Rect, top_db: f32) {
+    let y = |db: f32| rect.top() + (top_db - db) / RANGE_DB * rect.height();
+    let mut db = (top_db / 10.0).floor() * 10.0;
+    while db > top_db - RANGE_DB {
+        let labelled = (db as i32) % 20 == 0;
+        let alpha = if labelled { 0.35 } else { 0.15 };
+        let line = Stroke::new(1.0, theme::MUTED.gamma_multiply(alpha));
+        p.line_segment([pos2(rect.left(), y(db)), pos2(rect.right(), y(db))], line);
+        // Not where half of the text would be cut off.
+        if labelled && y(db) > rect.top() + 6.0 && y(db) < rect.bottom() - 6.0 {
+            let at = pos2(rect.left() + 4.0, y(db));
+            tag(p, at, Align2::LEFT_CENTER, i18n::db(f64::from(db)), theme::TEXT);
+        }
+        db -= 10.0;
+    }
+}
+
+pub fn frequency_grid(p: &Painter, axis: &Axis, rect: Rect) {
+    for hz in [50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 4000.0] {
+        let x = axis.x(hz);
+        if x < rect.left() + 18.0 || x > rect.right() - 18.0 {
+            continue;
+        }
+        let line = Stroke::new(1.0, theme::TEXT.gamma_multiply(0.22));
+        p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], line);
+        tag(
+            p,
+            pos2(x, rect.bottom() - 9.0),
+            Align2::CENTER_CENTER,
+            i18n::hz_label(hz),
+            theme::TEXT,
+        );
+    }
+}
+
+/// Frequency, nearest key and level under the mouse.
+pub fn pointer_readout(ui: &Ui, axis: &Axis, rect: Rect, levels: &[f32], top_db: f32) {
+    let Some(at) = ui.input(|i| i.pointer.hover_pos()).filter(|p| rect.contains(*p)) else {
+        return;
+    };
+    let (column, hz) = axis.at(at.x);
+    let level = levels.get(column).copied().unwrap_or(0.0);
+    let db = top_db - (1.0 - level) * RANGE_DB;
+    let key = KeyIndex::new((column / COLUMNS_PER_KEY) as u8 + 1);
+    let p = ui.painter();
+    let line = Stroke::new(1.0, theme::IN_FLIGHT.gamma_multiply(0.8));
+    p.line_segment([pos2(at.x, rect.top()), pos2(at.x, rect.bottom())], line);
+    let (anchor, dx) = if at.x > rect.center().x {
+        (Align2::RIGHT_BOTTOM, -10.0)
+    } else {
+        (Align2::LEFT_BOTTOM, 10.0)
+    };
+    tag(p, at + vec2(dx, -4.0), anchor, i18n::under_pointer(hz, key, f64::from(db)), theme::TEXT);
+}
+
 pub fn is_black(key: KeyIndex) -> bool {
     matches!(key.midi() % 12, 1 | 3 | 6 | 8 | 10)
 }
 
 pub const KEYBOARD_HEIGHT: f32 = 96.0;
 
-/// 88 equal columns under the waterfall, so that sound falls onto its key.
+/// Equal columns under the waterfall, so that sound falls onto its key.
 /// Returns the key that was clicked.
 pub fn keyboard(
     ui: &mut Ui,
     rect: Rect,
+    keys: KeyRange,
     current: Option<KeyIndex>,
+    heard: Option<KeyIndex>,
     offsets: &[Option<f64>; KeyIndex::COUNT],
 ) -> Option<KeyIndex> {
-    let width = rect.width() / KeyIndex::COUNT as f32;
+    let width = rect.width() / keys.count() as f32;
+    let first = keys.first().slot();
     let label_height = 16.0;
     let full = rect.height() - label_height;
     let response = ui.interact(rect, ui.scope_id().with("keyboard"), Sense::click());
     let p = ui.painter();
     let mut chosen = Rect::NOTHING;
-    for key in KeyIndex::all() {
-        let x = rect.left() + key.slot() as f32 * width;
+    for key in keys.keys() {
+        let x = rect.left() + (key.slot() - first) as f32 * width;
         let black = is_black(key);
         let height = if black { full * 0.64 } else { full };
         let r = Rect::from_min_size(pos2(x + 0.75, rect.top()), vec2(width - 1.5, height));
@@ -130,6 +239,9 @@ pub fn keyboard(
                     Stroke::new(2.0, theme::BACKGROUND),
                 );
             }
+        }
+        if Some(key) == heard {
+            p.circle_filled(pos2(r.center().x, r.top() + 7.0), 4.0, theme::IN_FLIGHT);
         }
         if Some(key) == current {
             chosen = r;
@@ -149,7 +261,7 @@ pub fn keyboard(
     p.rect_stroke(chosen.expand(1.5), 3.0, ring, StrokeKind::Outside);
     let at = |r: &Response| {
         let slot = ((r.interact_pointer_pos()?.x - rect.left()) / width).floor();
-        KeyIndex::new((slot.clamp(0.0, 87.0)) as u8 + 1)
+        keys.keys().nth(slot.clamp(0.0, keys.count() as f32 - 1.0) as usize)
     };
     response.clicked().then(|| at(&response)).flatten()
 }
@@ -256,7 +368,7 @@ pub fn strobe(p: &Painter, rect: Rect, phase: f32, opacity: f32) {
 
 /// Close-up of the strings with a mark on the target.
 pub fn zoom(ui: &Ui, rect: Rect, picture: &mut Waterfall, strings_cents: &[f64]) {
-    picture.show(ui, rect);
+    picture.show(ui, rect, (0.0, 1.0));
     let p = ui.painter();
     p.rect_stroke(rect, 2.0, Stroke::new(1.0, theme::LINE), StrokeKind::Outside);
     let x = |cents: f64| rect.center().x + (cents / 50.0) as f32 * rect.width() * 0.5;

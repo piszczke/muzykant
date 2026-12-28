@@ -5,13 +5,14 @@ use crate::{
     i18n,
     input::Source,
     session::Session,
+    staff::Flight,
     widgets::{Needle, Waterfall},
     work::Work,
 };
 use muzykant_core::{
-    KeyIndex, Measurement, Rejection, StringMap, TargetCurve, cents_between,
+    KeyIndex, KeyRange, Measurement, Rejection, StringMap, TargetCurve, cents_between,
     diagnosis::Diagnosis,
-    display::{COLUMNS, ZOOM_COLUMNS},
+    display::{COLUMNS, SpectrumRow, ZOOM_COLUMNS},
 };
 use muzykant_store::{NewPiano, Piano};
 
@@ -51,6 +52,7 @@ pub struct Form {
     pub two: u8,
     pub three: u8,
     pub plain: u8,
+    pub keys: KeyRange,
     /// Kept as it is unless the numbers above are changed.
     map: StringMap,
 }
@@ -76,6 +78,7 @@ impl Form {
             two,
             three,
             plain,
+            keys: p.map.keys,
             map: p.map,
         }
     }
@@ -100,6 +103,7 @@ impl Form {
                 map.set_first_plain(key);
             }
         }
+        map.keys = self.keys;
         NewPiano {
             name: self.name.trim().into(),
             model: self.model.trim().into(),
@@ -135,6 +139,14 @@ pub struct State {
     pub offsets: [Option<f64>; KeyIndex::COUNT],
     pub needle: Needle,
     pub spectrum: Vec<f32>,
+    /// What the top of the spectrum stands for.
+    pub top_db: f32,
+    pub flight: Flight,
+    /// Frequency lines over the waterfall.
+    pub grid: bool,
+    pub sheet: bool,
+    /// Step of the tutorial, while it is open.
+    pub tutorial: Option<usize>,
     pub waterfall: Waterfall,
     pub zoom: Waterfall,
     pub strobe_phase: f32,
@@ -149,6 +161,7 @@ pub struct State {
 pub enum Intent {
     SelectKey(KeyIndex),
     SetSounding(u8),
+    SetKeyboard(KeyRange),
     SelectSource(Source),
     Show(Screen),
     /// Start or resume a run on the piano in the form.
@@ -193,6 +206,11 @@ impl State {
             offsets: [None; KeyIndex::COUNT],
             needle: Needle::default(),
             spectrum: vec![0.0; COLUMNS],
+            top_db: 0.0,
+            flight: Flight::default(),
+            grid: true,
+            sheet: false,
+            tutorial: None,
             waterfall: Waterfall::new("waterfall", COLUMNS, 360),
             zoom: Waterfall::new("zoom", ZOOM_COLUMNS, 90),
             strobe_phase: 0.0,
@@ -227,9 +245,25 @@ impl State {
     }
 
     pub fn select_key(&mut self, key: KeyIndex) {
+        let key = self.map.keys.nearest(key);
         self.key = key;
         self.sounding = self.map.strings(key);
         self.forget_reading();
+    }
+
+    /// Neighbour of the chosen key, if the keyboard goes that far.
+    pub fn neighbour(&self, by: i16) -> Option<KeyIndex> {
+        self.key.offset(by).filter(|k| self.map.keys.contains(*k))
+    }
+
+    pub fn set_keyboard(&mut self, keys: KeyRange) {
+        self.map.keys = keys;
+        if self.form.id.is_none() {
+            self.form.keys = keys;
+        }
+        if !keys.contains(self.key) {
+            self.select_key(self.key);
+        }
     }
 
     pub fn set_sounding(&mut self, sounding: u8) {
@@ -248,7 +282,9 @@ impl State {
 
     pub fn apply_row(&mut self, row: Row) {
         match row {
-            Row::Spectrum(levels) => {
+            Row::Spectrum(SpectrumRow { levels, top_db, heard }) => {
+                self.top_db = top_db;
+                self.flight.advance(heard);
                 for (shown, new) in self.spectrum.iter_mut().zip(&levels) {
                     // Rises at once, falls slowly, like any level meter.
                     *shown = new.max(*shown * 0.9 + new * 0.1);
@@ -265,6 +301,7 @@ impl State {
     pub fn apply_event(&mut self, event: Event) {
         match event {
             Event::Onset => {
+                self.flight.on_strike();
                 self.listening = true;
                 self.rejection = None;
             }

@@ -183,7 +183,7 @@ fn guide_shows_progress_and_the_last_saved_key() {
     }
     s.last_saved = Some((all[37], -3.2));
     let mut h = window(s);
-    h.get_by_label(&i18n::progress(38, 1));
+    h.get_by_label(&i18n::progress(38, 1, 88));
     h.snapshot("guide");
     for (label, _) in [(i18n::TAKE_BACK, 0), (i18n::SKIP, 0), (i18n::FINISH, 0)] {
         h.get_by_label(label).click();
@@ -287,4 +287,107 @@ fn next_string_waits_for_the_mutes() {
     let mut h = window(tuning(&[0.2]));
     h.get_by_label(i18n::MUTES_READY);
     h.snapshot("action_mutes");
+}
+
+/// Plays a short tune into the staff, the way the rows of the engine would.
+fn tune(s: &mut State) {
+    for (key, rows) in [(40, 60), (44, 50), (47, 50), (52, 70), (50, 40), (28, 60), (49, 40)] {
+        s.flight.on_strike();
+        for _ in 0..rows {
+            s.flight.advance(KeyIndex::new(key));
+        }
+    }
+}
+
+#[test]
+fn staff_shows_what_is_heard() {
+    let mut s = state(49);
+    s.set_sounding(1);
+    strike(&mut s, &[-12.0]);
+    tune(&mut s);
+    let mut h = window(s);
+    h.get_by_label(&format!("{}: a¹", i18n::HEARD));
+    h.snapshot("staff");
+}
+
+#[test]
+fn staff_hears_the_key_even_when_another_is_chosen() {
+    let mut s = state(49);
+    s.set_sounding(1);
+    // The real chain, an octave below the chosen key.
+    strike(&mut s, &[-1200.0]);
+    assert_eq!(s.flight.last().map(KeyIndex::get), Some(37));
+}
+
+#[test]
+fn letters_open_the_sheet_the_tutorial_and_the_grid() {
+    let mut s = state(39);
+    tune(&mut s);
+    let mut h = window(s);
+    h.key_press(Key::S);
+    h.run();
+    h.get_by_label(&i18n::sheet_title(KeyIndex::new(39).unwrap()));
+    h.snapshot("sheet");
+    h.key_press(Key::F);
+    h.key_press(Key::Escape);
+    h.run();
+    assert!(!h.state().state.sheet && !h.state().state.grid);
+    h.key_press(Key::I);
+    h.run();
+    for (title, _) in i18n::TUTORIAL_STEPS {
+        assert!(h.query_all_by_label(title).count() > 0, "{title}");
+        h.key_press(Key::ArrowRight);
+        h.run();
+    }
+    assert_eq!(h.state().state.tutorial, None);
+    assert!(h.state().intents.is_empty(), "arrows belonged to the tutorial");
+}
+
+#[test]
+fn tutorial_points_at_the_waterfall() {
+    let mut s = state(49);
+    s.set_sounding(1);
+    strike(&mut s, &[-12.0]);
+    s.tutorial = Some(2);
+    window(s).snapshot("tutorial");
+}
+
+#[test]
+fn letters_typed_into_a_field_open_nothing() {
+    let mut s = state(49);
+    s.screen = Screen::Profile;
+    s.form = Form::edit(&piano());
+    let mut h = window(s);
+    let name = h.get_by_role_and_label(eframe::egui::accesskit::Role::TextInput, i18n::PIANO_NAME);
+    name.click();
+    h.run();
+    h.key_press(Key::S);
+    h.key_press(Key::I);
+    h.run();
+    assert!(!h.state().state.sheet && h.state().state.tutorial.is_none());
+}
+
+#[test]
+fn shorter_keyboard_fills_the_width() {
+    let mut s = state(1);
+    s.set_sounding(1);
+    s.set_keyboard(muzykant_core::KeyRange::COMMON[4]);
+    assert_eq!(s.key.get(), 16, "the chosen key has to exist");
+    assert_eq!(s.neighbour(-1), None);
+    s.select_key(KeyIndex::A4);
+    s.set_sounding(1);
+    strike(&mut s, &[8.0]);
+    window(s).snapshot("keyboard_61");
+}
+
+#[test]
+fn tutorial_offers_the_test_piano_instead_of_a_microphone() {
+    let mut s = state(49);
+    s.source = Source::DefaultMicrophone;
+    s.tutorial = Some(0);
+    let mut h = window(s);
+    h.snapshot("tutorial_start");
+    h.get_by_label(i18n::USE_TEST_PIANO).click();
+    h.run();
+    assert_eq!(h.state().intents, [Intent::SelectSource(Source::Synth)]);
 }

@@ -1,19 +1,21 @@
 //! Layout of the meter screen.
 
 use crate::{
+    help::{self, Places},
     i18n,
     input::Source,
-    screens,
+    screens, staff,
     state::{Intent, Screen, State},
     theme, widgets,
 };
 use eframe::egui::{
-    self, Align, Align2, Color32, ComboBox, CornerRadius, Layout, Rect, RichText, Stroke,
-    StrokeKind, Ui, UiBuilder, pos2, vec2,
+    self, Align, Align2, Color32, ComboBox, CornerRadius, DragValue, Layout, PopupCloseBehavior,
+    Rect, RichText, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
 };
+use muzykant_core::{KeyIndex, KeyRange};
 
 const HEADER: f32 = 52.0;
-const SPECTRUM: f32 = 84.0;
+const SPECTRUM: f32 = 130.0;
 
 pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     let mut intents = Vec::new();
@@ -43,19 +45,32 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     let cards_height = if tuning {
         (full.height() * 0.36).clamp(280.0, 380.0)
     } else {
-        (full.height() * 0.28).clamp(200.0, 300.0)
+        (full.height() * 0.24).clamp(200.0, 300.0)
     };
+    // While tuning, the order has to be large. The staff gives up its place.
+    let staff_height = if tuning { 0.0 } else { (full.height() * 0.17).clamp(110.0, 170.0) };
+    let bottom = full.bottom() - theme::MARGIN * 0.8;
+    let staff =
+        Rect::from_min_max(pos2(area.left(), bottom - staff_height), pos2(area.right(), bottom));
+    let cards_bottom = if tuning { bottom } else { staff.top() - theme::GAP * 0.6 };
     let cards = Rect::from_min_max(
-        pos2(area.left(), full.bottom() - cards_height - theme::MARGIN * 0.8),
-        pos2(area.right(), full.bottom() - theme::MARGIN * 0.8),
+        pos2(area.left(), cards_bottom - cards_height),
+        pos2(area.right(), cards_bottom),
     );
     let keys = Rect::from_min_max(
         pos2(area.left(), cards.top() - widgets::KEYBOARD_HEIGHT - theme::GAP * 0.6),
         pos2(area.right(), cards.top() - theme::GAP * 0.6),
     );
     let sound = Rect::from_min_max(header.left_bottom(), pos2(area.right(), keys.top() - 6.0));
-    picture(ui, sound, state);
-    if let Some(key) = widgets::keyboard(ui, keys, Some(state.key), &state.offsets) {
+    let (spectrum, waterfall) = picture(ui, sound, state);
+    if let Some(key) = widgets::keyboard(
+        ui,
+        keys,
+        state.map.keys,
+        Some(state.key),
+        state.flight.sounding(),
+        &state.offsets,
+    ) {
         intents.push(Intent::SelectKey(key));
     }
     let [a, b, c] = columns(cards, if tuning { [0.46, 0.31, 0.23] } else { [0.33, 0.38, 0.29] });
@@ -68,8 +83,65 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     });
     card(ui, b, |ui| meter(ui, state));
     card(ui, c, |ui| chorus(ui, state));
+    if !tuning {
+        staff::flight(ui.painter(), staff, &state.flight);
+        let heard = state.flight.sounding().map_or(i18n::HEARD_NOTHING.into(), i18n::key_name);
+        widgets::describe(ui, staff, "staff", &format!("{}: {heard}", i18n::HEARD));
+    }
     keys_pressed(ui, state, &mut intents);
+    if state.sheet {
+        help::sheet(
+            ui,
+            Rect::from_min_max(header.left_bottom(), pos2(area.right(), bottom)),
+            state,
+        );
+    }
+    let places = Places {
+        header,
+        spectrum,
+        waterfall,
+        keyboard: keys,
+        verdict: a,
+        meter: b,
+        chorus: c,
+        staff: if tuning { a } else { staff },
+    };
+    help::tutorial(ui, full, &places, state, &mut intents);
     intents
+}
+
+/// Common sizes and any other range.
+pub(crate) fn keyboard_picker(ui: &mut Ui, id: &str, keys: &mut KeyRange) -> egui::Response {
+    ComboBox::from_id_salt(id)
+        .selected_text(i18n::keyboard(*keys))
+        .width(190.0)
+        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+        .show_ui(ui, |ui| {
+            for common in KeyRange::COMMON {
+                if ui.selectable_label(*keys == common, i18n::keyboard(common)).clicked() {
+                    *keys = common;
+                    ui.close();
+                }
+            }
+            ui.separator();
+            ui.label(text(i18n::KEYBOARD_CUSTOM, theme::BODY, theme::MUTED));
+            let (mut first, mut last) = (keys.first().get(), keys.last().get());
+            for (value, what) in
+                [(&mut first, i18n::KEYBOARD_FIRST), (&mut last, i18n::KEYBOARD_LAST)]
+            {
+                ui.horizontal(|ui| {
+                    ui.add(DragValue::new(value).range(1..=KeyIndex::LAST.get()).speed(0.1));
+                    let name = i18n::from_key(what, *value);
+                    ui.label(text(name, theme::BODY, theme::TEXT));
+                });
+            }
+            // Half-typed ranges that make no sense are not taken.
+            let ends = KeyIndex::new(first).zip(KeyIndex::new(last));
+            if let Some(range) = ends.and_then(|(a, b)| KeyRange::new(a, b)) {
+                *keys = range;
+            }
+        })
+        .response
 }
 
 pub(crate) fn child<R>(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
@@ -98,7 +170,7 @@ pub(crate) fn text(s: impl Into<String>, size: f32, color: Color32) -> RichText 
     RichText::new(s).size(size).color(color)
 }
 
-fn top_bar(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
+fn top_bar(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
         ui.label(text(i18n::APP, theme::TITLE, theme::TEXT));
         ui.add_space(theme::GAP);
@@ -108,7 +180,7 @@ fn top_bar(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
             }
             return;
         }
-        let step = |by: i16| state.key.offset(by);
+        let step = |by: i16| state.neighbour(by);
         for (sign, hint, by) in [("−", i18n::PREVIOUS_KEY, -1), ("+", i18n::NEXT_KEY, 1)] {
             let button = ui.add_enabled(step(by).is_some(), egui::Button::new(sign));
             button.widget_info(|| {
@@ -140,6 +212,29 @@ fn top_bar(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
             let picker = source_picker(ui, state, intents);
             let label = ui.label(text(i18n::INPUT, theme::BODY, theme::MUTED));
             picker.labelled_by(label.id);
+            for (letter, name, tutorial) in [("I", i18n::TUTORIAL, true), ("S", i18n::SHEET, false)]
+            {
+                // The bar is full while a pass is on, so the names give way there.
+                let full = state.screen == Screen::Meter;
+                let label = if full { format!("{name} ({letter})") } else { letter.into() };
+                let button = ui.button(label);
+                button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+                if button.on_hover_text(name).clicked() {
+                    if tutorial {
+                        state.tutorial = Some(0);
+                    } else {
+                        state.sheet = !state.sheet;
+                    }
+                }
+            }
+            if state.screen == Screen::Meter {
+                let mut keys = state.map.keys;
+                let picker = keyboard_picker(ui, "keyboard", &mut keys);
+                picker.on_hover_text(i18n::KEYBOARD);
+                if keys != state.map.keys {
+                    intents.push(Intent::SetKeyboard(keys));
+                }
+            }
             if let Some(ms) = state.frame_p95_ms {
                 ui.label(text(i18n::frame_time(ms), theme::SMALL, theme::MUTED));
             }
@@ -169,11 +264,18 @@ fn source_picker(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) -> egui:
         .response
 }
 
-fn picture(ui: &mut Ui, rect: Rect, state: &mut State) {
-    let top = Rect::from_min_size(rect.min, vec2(rect.width(), SPECTRUM.min(rect.height() * 0.3)));
+/// Returns where the spectrum and the waterfall are.
+fn picture(ui: &mut Ui, rect: Rect, state: &mut State) -> (Rect, Rect) {
+    let top = Rect::from_min_size(rect.min, vec2(rect.width(), SPECTRUM.min(rect.height() * 0.36)));
     let fall = Rect::from_min_max(pos2(rect.left(), top.bottom() + 3.0), rect.max);
-    widgets::spectrum(ui.painter(), top, &state.spectrum);
-    state.waterfall.show(ui, fall);
+    let axis = widgets::Axis { rect, keys: state.map.keys, a4_hz: state.curve.a4_hz };
+    widgets::spectrum(ui.painter(), top, &state.spectrum[axis.columns()]);
+    widgets::db_scale(ui.painter(), top, state.top_db);
+    state.waterfall.show(ui, fall, axis.across());
+    if state.grid {
+        widgets::frequency_grid(ui.painter(), &axis, fall);
+    }
+    widgets::pointer_readout(ui, &axis, rect, &state.spectrum, state.top_db);
     if let Some(notice) = &state.notice {
         let p = ui.painter();
         let galley = p.layout(
@@ -187,6 +289,7 @@ fn picture(ui: &mut Ui, rect: Rect, state: &mut State) {
         p.galley(at.min, galley, theme::TEXT);
         widgets::describe(ui, at, "notice", notice);
     }
+    (top, fall)
 }
 
 fn verdict(ui: &mut Ui, state: &State) {
@@ -265,7 +368,29 @@ fn chorus(ui: &mut Ui, state: &mut State) {
     child(ui, below, |ui| ui.label(text(line, theme::BODY, theme::TEXT)));
 }
 
-fn keys_pressed(ui: &Ui, state: &State, intents: &mut Vec<Intent>) {
+fn keys_pressed(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
+    if ui.ctx().egui_wants_keyboard_input() {
+        return;
+    }
+    let pressed = |key| ui.input(|i| i.key_pressed(key));
+    if pressed(egui::Key::I) {
+        state.tutorial = if state.tutorial.is_some() { None } else { Some(0) };
+    }
+    if pressed(egui::Key::Escape) {
+        // One thing at a time, the topmost first.
+        if state.tutorial.take().is_none() {
+            state.sheet = false;
+        }
+    }
+    if state.tutorial.is_some() {
+        return;
+    }
+    if pressed(egui::Key::S) {
+        state.sheet = !state.sheet;
+    }
+    if pressed(egui::Key::F) {
+        state.grid = !state.grid;
+    }
     let by = ui.input(|i| {
         i16::from(i.key_pressed(egui::Key::ArrowRight))
             - i16::from(i.key_pressed(egui::Key::ArrowLeft))
@@ -275,6 +400,6 @@ fn keys_pressed(ui: &Ui, state: &State, intents: &mut Vec<Intent>) {
         intents.push(Intent::Confirm);
     }
     if by != 0 {
-        intents.extend(state.key.offset(by).map(Intent::SelectKey));
+        intents.extend(state.neighbour(by).map(Intent::SelectKey));
     }
 }

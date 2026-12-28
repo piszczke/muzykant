@@ -132,7 +132,9 @@ pub fn diagnose(strikes: &[Measurement], map: &StringMap, a4_hz: f64) -> Option<
         b[key.slot()] = median(of(key).filter_map(|m| m.b).collect());
     }
     let curve = TargetCurve::from_measured(&b, map, a4_hz);
-    let keys: Vec<KeyState> = KeyIndex::all()
+    let keys: Vec<KeyState> = map
+        .keys
+        .keys()
         .filter_map(|key| {
             let f1_hz = median(of(key).map(|m| m.f1_hz).collect())?;
             let seen = median(of(key).filter_map(|m| m.chorus.spread_cents()).collect());
@@ -158,13 +160,13 @@ pub fn diagnose(strikes: &[Measurement], map: &StringMap, a4_hz: f64) -> Option<
         m if m.abs() > PITCH_RAISE_CENTS => Advice::PitchRaiseFirst,
         _ => Advice::FineTuning,
     };
-    let suspects = suspects(&keys, &curve);
+    let suspects = suspects(&keys, map, &curve);
     Some(Diagnosis { curve, keys, suspects, median_offset_cents, advice })
 }
 
-fn suspects(keys: &[KeyState], curve: &TargetCurve) -> Vec<(KeyIndex, Suspicion)> {
+fn suspects(keys: &[KeyState], map: &StringMap, curve: &TargetCurve) -> Vec<(KeyIndex, Suspicion)> {
     let mut found = Vec::new();
-    for key in KeyIndex::all() {
+    for key in map.keys.keys() {
         let Some(i) = keys.iter().position(|k| k.key == key) else {
             found.push((key, Suspicion::NoReading));
             continue;
@@ -226,6 +228,15 @@ mod tests {
 
     fn run(strikes: &[Measurement]) -> Diagnosis {
         diagnose(strikes, &StringMap::default(), 440.0).unwrap()
+    }
+
+    #[test]
+    fn keys_the_piano_does_not_have_are_not_missing() {
+        let mut map = StringMap::default();
+        map.keys = crate::KeyRange::COMMON[1];
+        let all = piano(0.5, None);
+        assert!(diagnose(&all[..85], &map, 440.0).unwrap().suspects.is_empty());
+        assert_eq!(run(&all[..85]).suspects.len(), 3);
     }
 
     #[test]

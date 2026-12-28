@@ -74,6 +74,18 @@ cargo run -p muzykant-app -- --input a4.wav --key 49
 cargo run -p muzykant-app                           # domyślny mikrofon
 ```
 
+Naukę zacznij od samouczka (klawisz `I`). Nie potrzebujesz pianina ani mikrofonu: pierwszy krok samouczka włącza pianino próbne, które gra samo.
+
+| Klawisz | Działanie |
+|---|---|
+| `I` | samouczek |
+| `S` | ściąga o wybranym klawiszu |
+| `F` | siatka częstotliwości na wodospadzie |
+| strzałki | poprzedni i następny klawisz |
+| spacja | potwierdzenie klinów przy strojeniu |
+
+Liczbę klawiszy (88, 85, 76, 73, 61, 49 lub własny zakres) wybierasz na górnym pasku, a osobno dla każdego pianina w jego profilu. Kulka na pięciolinii pokazuje dźwięk, który słychać, także gdy to nie jest wybrany klawisz.
+
 Przycisk „Diagnoza” prowadzi przez 88 klawiszy i zapisuje każdy odczyt od razu, więc można przerwać i wrócić. Dane leżą w `%LOCALAPPDATA%\muzykant` (Windows) albo `~/.local/share/muzykant` (Linux); inny folder podasz przez `--db`. Ten sam folder czyta `muzykant-cli report --db`.
 
 Po diagnozie przycisk „Strojenie” prowadzi struna po strunie: ustaw kliny, uderz, naciągnij lub poluzuj, uderz znowu. Gdy struna nie reaguje albo idzie w złą stronę, apka każe przerwać. Na pianinie próbnym kołek obracasz przyciskiem „Próbne: obróć kołek”. **Progi bezpieczeństwa sprawdzono tylko w syntezie** ([ADR 0005](docs/adr/0005-straznik-i-limity.md)), więc nie strój jeszcze według nich prawdziwego pianina.
