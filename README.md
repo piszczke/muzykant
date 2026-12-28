@@ -81,6 +81,7 @@ Naukę zacznij od samouczka (klawisz `I`). Nie potrzebujesz pianina ani mikrofon
 | `I` | samouczek |
 | `S` | ściąga o wybranym klawiszu |
 | `F` | siatka częstotliwości na wodospadzie |
+| `P` | chowa i pokazuje pięciolinię; wodospad zajmuje jej miejsce |
 | strzałki | poprzedni i następny klawisz |
 | spacja | potwierdzenie klinów przy strojeniu |
 

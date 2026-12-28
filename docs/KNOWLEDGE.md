@@ -196,7 +196,7 @@ Sprawdzone **[sym]**: prototyp egui z widmem, wodospadem, mapą, igłą i kartą
 ### Pomoc i podgląd
 
 - **Skala dB** przy widmie jest w dBFS: 0 dB to sinus na pełnej skali wejścia. Automatyczne wzmocnienie przesuwa kreski, ale liczby są prawdziwe. Bez kalibracji mikrofonu to nie są decybele głośności.
-- **Pięciolinia** pokazuje klawisz rozpoznany spośród wszystkich (`muzykant-core::heard`): grzebień z alikwotami sztywnej struny i karą za dźwięk oktawę niżej. To podgląd. Nie trafia do bazy i nie służy do strojenia, zgodnie z regułą 1 z `AGENTS.md`. W syntezie najwyżej 1 błąd na 88 klawiszy, także przy odstrojeniu ±25 centów **[sym]**.
+- **Pięciolinia** pokazuje klawisz rozpoznany spośród wszystkich (`muzykant-core::heard`): grzebień z alikwotami sztywnej struny i karą za dźwięk oktawę niżej. To podgląd. Nie trafia do bazy i nie służy do strojenia, zgodnie z regułą 1 z `AGENTS.md`. W syntezie najwyżej 1 błąd na 88 klawiszy, także przy odstrojeniu ±25 centów **[sym]**. Klawisz `P` ją chowa, a wodospad przejmuje miejsce. Wybór pamięta `settings.json`.
 - **Zakres klawiatury** (`KeyRange`) należy do mapy strun pianina. Klawisze spoza zakresu nie są „brakującym odczytem”. Wybór dla samego miernika leży w `settings.json` obok bazy.
 
 ### Ciemny motyw

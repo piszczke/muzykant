@@ -29,6 +29,9 @@ pub struct Places {
     pub staff: Rect,
 }
 
+/// The step about the staff shows it even when it is hidden.
+pub const STAFF_STEP: usize = 7;
+
 impl Places {
     fn of_step(&self, step: usize) -> Option<Rect> {
         [

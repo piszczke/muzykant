@@ -288,11 +288,12 @@ pub const USE_TEST_PIANO: &str = "Włącz pianino próbne";
 pub const END_TUTORIAL: &str = "Zaczynam";
 pub const CLOSE: &str = "Zamknij (Esc)";
 pub const SHORTCUTS_TITLE: &str = "Skróty";
-pub const SHORTCUTS: [(&str, &str); 5] = [
+pub const SHORTCUTS: [(&str, &str); 6] = [
     ("Strzałki", "poprzedni i następny klawisz"),
     ("S", "ściąga o wybranym klawiszu"),
     ("I", "samouczek"),
     ("F", "siatka częstotliwości"),
+    ("P", "pokazuje i chowa pięciolinię"),
     ("Spacja", "potwierdzenie klinów przy strojeniu"),
 ];
 
@@ -462,7 +463,7 @@ pub const TUTORIAL_STEPS: [(&str, &str); 11] = [
     ),
     (
         "Pięciolinia",
-        "Kulka leci do dźwięku, który słychać teraz, nawet gdy nie jest to wybrany klawisz. To tylko podgląd: do strojenia służą karta i igła. Bardzo niskie i wysokie dźwięki są przesunięte o oktawę lub dwie, a napis obok o tym mówi.",
+        "Kulka leci do dźwięku, który słychać teraz, nawet gdy nie jest to wybrany klawisz. To tylko podgląd: do strojenia służą karta i igła. Bardzo niskie i wysokie dźwięki są przesunięte o oktawę lub dwie, a napis obok o tym mówi. Gdy rozprasza, klawisz P ją chowa, a wodospad zajmuje jej miejsce.",
     ),
     (
         "Diagnoza",

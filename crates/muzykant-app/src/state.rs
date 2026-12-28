@@ -14,7 +14,7 @@ use muzykant_core::{
     diagnosis::Diagnosis,
     display::{COLUMNS, SpectrumRow, ZOOM_COLUMNS},
 };
-use muzykant_store::{NewPiano, Piano};
+use muzykant_store::{NewPiano, Piano, Settings};
 
 /// Last known reading of the current key.
 #[derive(Clone, Debug)]
@@ -145,6 +145,7 @@ pub struct State {
     /// Frequency lines over the waterfall.
     pub grid: bool,
     pub sheet: bool,
+    pub settings: Settings,
     /// Step of the tutorial, while it is open.
     pub tutorial: Option<usize>,
     pub waterfall: Waterfall,
@@ -162,6 +163,7 @@ pub enum Intent {
     SelectKey(KeyIndex),
     SetSounding(u8),
     SetKeyboard(KeyRange),
+    SaveSettings,
     SelectSource(Source),
     Show(Screen),
     /// Start or resume a run on the piano in the form.
@@ -210,6 +212,7 @@ impl State {
             flight: Flight::default(),
             grid: true,
             sheet: false,
+            settings: Settings::default(),
             tutorial: None,
             waterfall: Waterfall::new("waterfall", COLUMNS, 360),
             zoom: Waterfall::new("zoom", ZOOM_COLUMNS, 90),
