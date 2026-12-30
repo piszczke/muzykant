@@ -208,6 +208,26 @@ pub const CHECKLIST: [&str; 5] = [
     "Struny nie mają rdzy ani pęknięć. Jeśli mają, dzwonię do stroiciela.",
     "Wiem, że w prawo znaczy wyżej, a ruch klucza jest ledwo widoczny.",
 ];
+pub const JOB_TITLE: &str = "Co stroimy?";
+pub const JOB_WHOLE: &str = "Całe pianino";
+pub const JOB_TEMPERAMENT: &str = "Oktawa f–f¹";
+pub const JOB_WORST: &str = "Najgorsze klawisze";
+pub const JOB_BETWEEN: &str = "Własny zakres";
+pub const JOB_WORST_COUNT: &str = "najwyżej tyle, od najgorszego";
+pub const JOB_FROM: &str = "od klawisza";
+pub const JOB_TO: &str = "do klawisza";
+pub const JOB_EMPTY: &str = "Ostatnia diagnoza nie pokazała tu nic do strojenia.";
+pub const STRIP: &str = "Mam taśmę filcową: najpierw wszystkie struny środkowe, potem boczne";
+pub const STRIP_HELP: &str = "Wciśnij taśmę między chóry po trzy struny, zanim zaczniesz. Klawisze z jedną lub dwiema strunami stroisz jak zwykle, z klinami.";
+pub const ON_STRIP: &str = "Boczne struny wycisza taśma.";
+pub const STRIP_OUT: &str = "Środkowe gotowe, wyjmij taśmę.";
+pub const NOT_IN_JOB: &str =
+    "Tego klawisza nie ma w wybranym zakresie. Żeby go stroić, zakończ i wybierz inny zakres.";
+
+pub fn job(keys: usize, strings: usize) -> String {
+    format!("Klawisze: {keys}   Struny: {strings}")
+}
+
 pub const START_TUNING: &str = "Zaczynam stroić";
 pub const MUTES_READY: &str = "Kliny i klucz gotowe (spacja)";
 pub const PIN_CHECKED: &str = "Sprawdzone, uderzę od nowa (spacja)";
@@ -234,7 +254,7 @@ pub const TUNING_DONE: &str = "Wszystkie struny gotowe";
 pub const TUNING_DONE_HELP: &str =
     "Wyjmij kliny i zrób nową diagnozę. Dopiero ona pokaże, czy strój się trzyma.";
 pub const TO_CURVE: &str = "Cel: krzywa tego pianina.";
-pub const TO_UNISON: &str = "Cel: unison ze struną nastrojoną przed chwilą.";
+pub const TO_UNISON: &str = "Cel: unison z pierwszą struną tego klawisza.";
 pub const TEST_STRIKE: &str = "Próbne: uderz";
 pub const TEST_TURN: &str = "Próbne: obróć kołek";
 

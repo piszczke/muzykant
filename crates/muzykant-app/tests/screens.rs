@@ -14,8 +14,9 @@ use muzykant_app::{
 };
 use muzykant_core::{
     KeyIndex, Measurement, Meter, MeterEvent, Request, TargetCurve,
-    diagnosis::diagnose,
+    diagnosis::{Diagnosis, diagnose},
     display::{SpectrumRows, Zoom},
+    job::{Job, Scope},
     shift_cents,
 };
 use muzykant_store::Piano;
@@ -203,8 +204,7 @@ fn guide_shows_progress_and_the_last_saved_key() {
     assert_eq!(h.state().intents, [Intent::TakeBack, Intent::Skip, Intent::Finish]);
 }
 
-#[test]
-fn summary_gives_advice_and_reasons() {
+fn diagnosis() -> Box<Diagnosis> {
     let map = piano().profile.map;
     let curve = TargetCurve::typical(440.0);
     let readings: Vec<Measurement> = KeyIndex::all()
@@ -232,16 +232,66 @@ fn summary_gives_advice_and_reasons() {
             }
         })
         .collect();
+    Box::new(diagnose(&readings, &map, 440.0).unwrap())
+}
+
+#[test]
+fn summary_gives_advice_and_reasons() {
     let mut s = state(49);
     s.screen = Screen::Summary;
-    s.summary = diagnose(&readings, &map, 440.0).map(Box::new);
+    s.summary = Some(diagnosis());
     window(s).snapshot("summary");
+}
+
+#[test]
+fn part_of_the_piano_can_be_chosen() {
+    let mut s = state(49);
+    s.screen = Screen::Checklist;
+    s.form = Form::edit(&piano());
+    s.summary = Some(diagnosis());
+    s.checks = [true; i18n::CHECKLIST.len()];
+    let mut h = window(s);
+    h.get_by_label(i18n::JOB_WORST).click();
+    h.run();
+    h.get_by_label_contains("Klawisze: 10 ");
+    h.snapshot("job_worst");
+    // In a piano that is in tune there are no worst keys.
+    h.state_mut().state.summary.as_mut().unwrap().keys.retain(|k| k.percent() < 1.0);
+    h.run();
+    h.get_by_label(i18n::JOB_EMPTY);
+    h.get_by_label(i18n::START_TUNING).click();
+    h.run();
+    assert!(h.state().intents.is_empty());
+    h.get_by_label(i18n::JOB_TEMPERAMENT).click();
+    h.run();
+    h.get_by_label(i18n::STRIP).click();
+    h.run();
+    assert_eq!(h.state().state.job, Job { scope: Scope::Temperament, strip: true });
+    h.get_by_label(i18n::START_TUNING).click();
+    h.run();
+    assert_eq!(h.state().intents, [Intent::StartTuning]);
+}
+
+#[test]
+fn felt_strip_replaces_the_mutes() {
+    let mut s = tuning(&[]);
+    let job = Job { scope: Scope::Between(KeyIndex::A4, KeyIndex::A4), strip: true };
+    s.work = Some(Work::new(piano(), 1, TargetCurve::typical(440.0), job, &[], &[]));
+    let mut h = window(s);
+    h.get_by_label_contains(i18n::ON_STRIP);
+    let work = h.state_mut().state.work.as_mut().unwrap();
+    work.confirm();
+    work.on_onset();
+    work.on_strike(Some(work.target_hz())).unwrap();
+    h.run();
+    h.get_by_label_contains(i18n::STRIP_OUT);
+    h.snapshot("strip_out");
 }
 
 /// Tuning of A4, with the mutes confirmed.
 fn tuning(strikes_cents: &[f64]) -> State {
     let mut s = state(49);
-    let mut work = Work::new(piano(), 1, TargetCurve::typical(440.0), &[]);
+    let mut work = Work::new(piano(), 1, TargetCurve::typical(440.0), Job::default(), &[], &[]);
     work.go_to(KeyIndex::A4);
     work.confirm();
     s.screen = Screen::Tune;
@@ -262,6 +312,8 @@ fn tuning(strikes_cents: &[f64]) -> State {
 fn checklist_must_be_complete() {
     let mut s = state(49);
     s.screen = Screen::Checklist;
+    s.form = Form::edit(&piano());
+    s.summary = Some(diagnosis());
     s.checks = [true, true, true, false, true];
     let mut h = window(s);
     h.get_by_label(i18n::START_TUNING).click();

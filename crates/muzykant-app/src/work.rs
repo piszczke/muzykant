@@ -3,10 +3,15 @@
 
 use muzykant_core::{
     KeyIndex, Measurement, StringIndex, TargetCurve,
-    diagnosis::{Spread, Verdict, verdict},
-    tuning::{Guard, Order, Task, UNISON_TOLERANCE_CENTS, key_order, string_tasks},
+    diagnosis::{KeyState, Spread, Verdict, verdict},
+    job::Job,
+    tuning::{Goal, Guard, Order, Task, UNISON_TOLERANCE_CENTS},
 };
 use muzykant_store::{Action, Piano};
+
+fn waits_for_strip(task: &Task) -> bool {
+    task.of == 3 && task.goal == Goal::Unison
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mark {
@@ -51,6 +56,10 @@ pub struct Work {
     tasks: Vec<Task>,
     marks: Vec<Mark>,
     at: Option<usize>,
+    /// Middle strings go first, with felt between the others.
+    strip: bool,
+    /// A key to be done all over again, before going on with the rest.
+    again: Option<KeyIndex>,
     /// The key is being checked with its mutes out. Then there is no string in hand.
     whole: Option<Whole>,
     passed: Option<Check>,
@@ -60,17 +69,16 @@ pub struct Work {
 }
 
 impl Work {
-    /// `done` holds strings finished before a break.
+    /// `states` come from the diagnosis; `done` holds strings finished before a break.
     pub fn new(
         piano: Piano,
         run: i64,
         curve: TargetCurve,
+        job: Job,
+        states: &[KeyState],
         done: &[(KeyIndex, StringIndex, f64)],
     ) -> Self {
-        let tasks: Vec<Task> = key_order()
-            .filter(|k| piano.profile.map.keys.contains(*k))
-            .flat_map(|k| string_tasks(k, &piano.profile.map))
-            .collect();
+        let tasks = job.tasks(&piano.profile.map, states);
         let mark = |t: &Task| {
             let hz = done.iter().rev().find(|(k, s, _)| (*k, *s) == (t.key, t.string));
             hz.map_or(Mark::Open, |(.., hz)| Mark::Done(*hz))
@@ -84,19 +92,31 @@ impl Work {
             tasks,
             marks,
             at: None,
+            strip: job.uses_strip(),
+            again: None,
             whole: None,
             passed: None,
             guard,
             from_hz: None,
             ear: Ear::Closed,
         };
-        w.enter(w.next_open(0));
+        w.advance(0);
         w
     }
 
-    fn next_open(&self, from: usize) -> Option<usize> {
+    /// Goes to the next open string, looking from this one on.
+    fn advance(&mut self, from: usize) {
+        let open = |i: &usize| self.marks[*i] == Mark::Open;
         let n = self.tasks.len();
-        (0..n).map(|i| (from + i) % n).find(|i| self.marks[*i] == Mark::Open)
+        let same = (0..n).filter(open).find(|i| Some(self.tasks[*i].key) == self.again);
+        let onward = || (0..n).map(|i| (from + i) % n).filter(open);
+        // While the felt is in, nothing that it mutes can be tuned.
+        let felt = |i: &usize| self.strip && waits_for_strip(&self.tasks[*i]);
+        let next = same.or_else(|| onward().find(|i| !felt(i))).or_else(|| onward().next());
+        if same.is_none() {
+            self.again = None;
+        }
+        self.enter(next);
     }
 
     fn enter(&mut self, at: Option<usize>) {
@@ -152,6 +172,31 @@ impl Work {
     pub fn target_hz(&self) -> f64 {
         let curve = self.key().map_or(self.curve.a4_hz, |k| self.curve.f1_hz(k));
         self.reference_hz().unwrap_or(curve)
+    }
+
+    /// The felt strip mutes the neighbours of this string.
+    pub fn is_on_strip(&self) -> bool {
+        let first = self.task().is_some_and(|t| t.of == 3 && t.goal == Goal::Curve);
+        self.strip && first && self.again.is_none()
+    }
+
+    /// The middle strings are done, so the felt has to go before this one.
+    pub fn strip_comes_out(&self) -> bool {
+        let mut marks = self.tasks.iter().zip(&self.marks).filter(|(t, _)| waits_for_strip(t));
+        self.strip
+            && self.again.is_none()
+            && self.task().is_some_and(waits_for_strip)
+            && marks.all(|(_, m)| *m == Mark::Open)
+    }
+
+    pub fn has(&self, key: KeyIndex) -> bool {
+        self.tasks.iter().any(|t| t.key == key)
+    }
+
+    /// Nearest key up or down the keyboard that is to be tuned.
+    pub fn neighbour(&self, of: KeyIndex, by: i16) -> Option<KeyIndex> {
+        let keys = self.tasks.iter().map(|t| t.key);
+        if by < 0 { keys.filter(|k| *k < of).max() } else { keys.filter(|k| *k > of).min() }
     }
 
     pub fn is_unison(&self) -> bool {
@@ -231,7 +276,7 @@ impl Work {
             self.enter(None);
             self.whole = Some(Whole { key, of, from: at, failed: None });
         } else {
-            self.enter(self.next_open(at));
+            self.advance(at);
         }
     }
 
@@ -252,7 +297,7 @@ impl Work {
             whole.failed = Some(check);
         } else {
             let from = whole.from;
-            self.enter(self.next_open(from));
+            self.advance(from);
             self.passed = Some(check);
         }
         true
@@ -269,23 +314,26 @@ impl Work {
     pub fn skip(&mut self) {
         if let Some(at) = self.at {
             self.marks[at] = Mark::Skipped;
-            self.enter(self.next_open(at));
-        } else if let Some(whole) = &self.whole {
-            self.enter(self.next_open(whole.from));
+            self.advance(at);
+        } else if let Some(from) = self.whole.as_ref().map(|w| w.from) {
+            self.advance(from);
         }
     }
 
-    /// Goes to a chosen key: to its first open string, or to do it all again.
+    /// Goes to a chosen key: to its first open string, or to do it all again. A key that is
+    /// not to be tuned changes nothing.
     pub fn go_to(&mut self, key: KeyIndex) {
         let of_key: Vec<usize> =
             (0..self.tasks.len()).filter(|i| self.tasks[*i].key == key).collect();
+        let Some(first) = of_key.first().copied() else { return };
         let open = of_key.iter().find(|i| self.marks[**i] == Mark::Open).copied();
         if open.is_none() {
             for i in &of_key {
                 self.marks[*i] = Mark::Open;
             }
         }
-        self.enter(open.or(of_key.first().copied()));
+        self.again = open.is_none().then_some(key);
+        self.enter(Some(open.unwrap_or(first)));
     }
 
     /// The result could not be saved, so the string has to be heard again.
@@ -309,11 +357,72 @@ impl Work {
 mod tests {
     use super::*;
     use crate::state::Form;
-    use muzykant_core::{Chorus, DSP_VERSION, shift_cents, tuning::StopReason};
+    use muzykant_core::{Chorus, DSP_VERSION, job::Scope, shift_cents, tuning::StopReason};
 
     fn work(done: &[(KeyIndex, StringIndex, f64)]) -> Work {
         let piano = Piano { id: 1, profile: Form::new(440.0).profile() };
-        Work::new(piano, 1, TargetCurve::typical(440.0), done)
+        Work::new(piano, 1, TargetCurve::typical(440.0), Job::default(), &[], done)
+    }
+
+    fn octave_on_strip() -> Work {
+        let job = Job { scope: Scope::Temperament, strip: true };
+        let piano = Piano { id: 1, profile: Form::new(440.0).profile() };
+        Work::new(piano, 1, TargetCurve::typical(440.0), job, &[], &[])
+    }
+
+    #[test]
+    fn with_a_strip_every_middle_string_goes_before_the_unisons() {
+        let mut w = octave_on_strip();
+        w.go_to(KeyIndex::new(44).unwrap());
+        assert_eq!((at(&w), w.is_on_strip()), ((44, 2), true));
+        w.confirm();
+        strike(&mut w, 0.6).unwrap();
+        assert_eq!((at(&w), w.is_on_strip(), w.strip_comes_out()), ((45, 2), true, false));
+        while !w.is_unison() || w.task().unwrap().of < 3 {
+            w.confirm();
+            if w.is_whole() {
+                assert!(whole(&mut w, 0.0, &[]));
+            } else {
+                strike(&mut w, 0.0).unwrap();
+            }
+        }
+        assert!(!w.is_on_strip() && w.strip_comes_out());
+        // The unison follows its own middle string, tuned long before.
+        w.go_to(KeyIndex::new(44).unwrap());
+        assert_eq!(at(&w), (44, 1));
+        assert!((w.target_hz() - shift_cents(w.curve.f1_hz(w.key().unwrap()), 0.6)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_key_done_again_is_finished_before_the_rest() {
+        let mut w = octave_on_strip();
+        let key = KeyIndex::new(40).unwrap();
+        for i in 0..w.tasks.len() {
+            if w.tasks[i].key == key {
+                w.marks[i] = Mark::Done(w.curve.f1_hz(key));
+            }
+        }
+        w.go_to(key);
+        assert!(!w.is_on_strip(), "nobody knows whether the felt is still there");
+        for string in [2, 1, 3] {
+            assert_eq!(at(&w), (40, string));
+            w.confirm();
+            strike(&mut w, 0.0).unwrap();
+        }
+        assert!(w.is_whole());
+        w.skip();
+        assert_ne!(w.key(), Some(key));
+    }
+
+    #[test]
+    fn keys_outside_the_job_are_out_of_reach() {
+        let mut w = octave_on_strip();
+        let before = at(&w);
+        w.go_to(KeyIndex::A4);
+        assert_eq!(at(&w), before);
+        let key = |k| KeyIndex::new(k).unwrap();
+        assert_eq!((w.neighbour(key(33), -1), w.neighbour(key(33), 1)), (None, Some(key(34))));
+        assert_eq!((w.neighbour(key(45), 1), w.has(key(46))), (None, false));
     }
 
     fn strike(w: &mut Work, cents: f64) -> Option<Action> {

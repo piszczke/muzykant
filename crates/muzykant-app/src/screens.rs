@@ -14,6 +14,7 @@ use eframe::egui::{self, DragValue, Rect, ScrollArea, TextEdit, Ui, pos2, vec2};
 use muzykant_core::{
     KeyIndex,
     diagnosis::{Advice, Verdict},
+    job::{Job, Scope, TEMPERAMENT},
     tuning::{Op, Order},
 };
 
@@ -168,8 +169,71 @@ pub fn summary(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
 }
 
 pub fn checklist(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
-    ui.set_max_width(theme::COLUMN);
-    ui.add_space(theme::GAP);
+    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        ui.add_space(theme::GAP);
+        let strings = job(ui, state);
+        ui.add_space(theme::GAP * 1.5);
+        ui.set_max_width(theme::COLUMN);
+        checks(ui, state, strings > 0, intents);
+    });
+}
+
+/// Which keys to tune, shown on the keyboard. Returns how many strings that is.
+fn job(ui: &mut Ui, state: &mut State) -> usize {
+    let map = state.form.profile().map;
+    let states = state.summary.as_ref().map_or(&[][..], |d| &d.keys);
+    let keys = state.job.keys(&map, states);
+    let strings = keys.iter().map(|k| usize::from(map.strings(*k))).sum();
+    ui.label(text(i18n::JOB_TITLE, theme::VALUE, theme::TEXT));
+    let (_, keyboard) = ui.allocate_space(vec2(ui.available_width(), widgets::KEYBOARD_HEIGHT));
+    let mut offsets = [None; KeyIndex::COUNT];
+    for k in states.iter().filter(|s| keys.contains(&s.key)) {
+        offsets[k.key.slot()] = Some(k.offset_cents);
+    }
+    widgets::keyboard(ui, keyboard, map.keys, None, None, &offsets);
+    let Job { scope, strip } = &mut state.job;
+    ui.horizontal_wrapped(|ui| {
+        let (from, to) = (map.keys.first(), map.keys.last());
+        let named = |n| KeyIndex::new(n).unwrap_or(KeyIndex::A4);
+        for (name, offer) in [
+            (i18n::JOB_WHOLE, Scope::Whole),
+            (i18n::JOB_TEMPERAMENT, Scope::Temperament),
+            (i18n::JOB_WORST, Scope::Worst(10)),
+            (i18n::JOB_BETWEEN, Scope::Between(named(TEMPERAMENT.0), named(TEMPERAMENT.1))),
+        ] {
+            let chosen = std::mem::discriminant(scope) == std::mem::discriminant(&offer);
+            if ui.selectable_label(chosen, name).clicked() && !chosen {
+                *scope = offer;
+            }
+        }
+        match scope {
+            Scope::Worst(n) => {
+                let value = ui.add(DragValue::new(n).range(1..=KeyIndex::COUNT).speed(0.1));
+                let label = ui.label(text(i18n::JOB_WORST_COUNT, theme::BODY, theme::TEXT));
+                value.labelled_by(label.id);
+            }
+            Scope::Between(a, b) => {
+                for (key, what) in [(a, i18n::JOB_FROM), (b, i18n::JOB_TO)] {
+                    let mut n = key.get();
+                    let range = from.get()..=to.get();
+                    let value = ui.add(DragValue::new(&mut n).range(range).speed(0.1));
+                    let label = ui.label(text(i18n::from_key(what, n), theme::BODY, theme::TEXT));
+                    value.labelled_by(label.id);
+                    *key = named(n);
+                }
+            }
+            Scope::Whole | Scope::Temperament => {}
+        }
+    });
+    let size = if strings == 0 { i18n::JOB_EMPTY.into() } else { i18n::job(keys.len(), strings) };
+    ui.label(text(size, theme::BODY, theme::TEXT));
+    let fits = !matches!(scope, Scope::Worst(_));
+    ui.add_enabled(fits, egui::Checkbox::new(strip, text(i18n::STRIP, theme::BODY, theme::TEXT)));
+    ui.label(text(i18n::STRIP_HELP, theme::BODY, theme::MUTED));
+    strings
+}
+
+fn checks(ui: &mut Ui, state: &mut State, any: bool, intents: &mut Vec<Intent>) {
     ui.label(text(i18n::CHECKLIST_TITLE, theme::VALUE, theme::TEXT));
     ui.label(text(i18n::CHECKLIST_HELP, theme::BODY, theme::MUTED));
     ui.add_space(theme::GAP);
@@ -177,7 +241,7 @@ pub fn checklist(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
         ui.checkbox(checked, text(*label, theme::BODY, theme::TEXT));
     }
     ui.add_space(theme::GAP);
-    let ready = state.checks.iter().all(|c| *c);
+    let ready = any && state.checks.iter().all(|c| *c);
     if ui.add_enabled(ready, egui::Button::new(i18n::START_TUNING)).clicked() {
         intents.push(Intent::StartTuning);
     }
@@ -204,7 +268,6 @@ pub fn tuning_bar(ui: &mut Ui, state: &State, work: &Work, intents: &mut Vec<Int
     }
 }
 
-/// One order at a time, readable with both hands on the lever.
 /// The key with its mutes out. It names no string, because one microphone cannot tell.
 fn whole(ui: &mut Ui, state: &State, work: &Work, intents: &mut Vec<Intent>) {
     let Some(key) = work.key() else { return };
@@ -231,6 +294,7 @@ fn whole(ui: &mut Ui, state: &State, work: &Work, intents: &mut Vec<Intent>) {
     }
 }
 
+/// One order at a time, readable with both hands on the lever.
 pub fn action(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
     let Some(work) = &state.work else { return };
     if work.is_whole() {
@@ -243,11 +307,17 @@ pub fn action(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
     };
     let title = i18n::card_title(task.key, task.string, task.of);
     ui.label(text(title, theme::VALUE, theme::TEXT));
-    let mutes = i18n::mutes(&task.mutes(), task.of);
+    let mutes = if work.is_on_strip() {
+        i18n::ON_STRIP.into()
+    } else {
+        let mutes = i18n::mutes(&task.mutes(), task.of);
+        if work.strip_comes_out() { format!("{} {mutes}", i18n::STRIP_OUT) } else { mutes }
+    };
     let goal = if work.is_unison() { i18n::TO_UNISON } else { i18n::TO_CURVE };
     let (verb, color, detail, button) = match work.order() {
         None => {
-            let verb = if task.of == 1 { i18n::PUT_LEVER } else { i18n::SET_MUTES };
+            let verb =
+                if task.of == 1 || work.is_on_strip() { i18n::PUT_LEVER } else { i18n::SET_MUTES };
             (verb, theme::TEXT, None, Some(i18n::MUTES_READY))
         }
         Some(Order::Strike | Order::Done) => (i18n::STRIKE_ONLY, theme::TEXT, None, None),

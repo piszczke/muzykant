@@ -2,7 +2,10 @@
 #![allow(clippy::unwrap_used)]
 
 use eframe::egui::{Key, accesskit::Role};
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 use muzykant_app::{
     app::{App, Options},
     i18n,
@@ -103,10 +106,15 @@ fn diagnosed(folder: &Path) {
 }
 
 fn go_to_tuning(h: &mut Harness<'static, App>) {
+    go_to_tuning_of(h, i18n::JOB_WHOLE);
+}
+
+fn go_to_tuning_of(h: &mut Harness<'static, App>, job: &str) {
     press(h, i18n::DIAGNOSIS);
     press(h, "Próbne");
     press(h, i18n::TUNING);
     wait_for(h, i18n::CHECKLIST_TITLE);
+    press(h, job);
     for item in i18n::CHECKLIST {
         press(h, item);
     }
@@ -123,10 +131,30 @@ fn tune_until(h: &mut Harness<'static, App>, label: &str) {
         } else if h.query_by_label(i18n::STRIKE_FIRMLY).is_some() {
             press(h, i18n::TEST_STRIKE);
         }
-        let turned = Instant::now();
-        while turned.elapsed() < Duration::from_millis(1600) {
-            std::thread::sleep(Duration::from_millis(15));
-            h.step();
+        wait_for_reading(h);
+    }
+}
+
+/// Until a while after the meter starts to follow the new strike. On a busy computer that may
+/// take long, and the next strike would cut the reading off.
+fn wait_for_reading(h: &mut Harness<'static, App>) {
+    let meter = |h: &Harness<'static, App>| {
+        h.query_by_label_contains(" Hz   ").and_then(|n| {
+            let n = n.accesskit_node();
+            n.value().or(n.label())
+        })
+    };
+    let (start, before) = (Instant::now(), meter(h));
+    let mut followed = None;
+    while start.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(15));
+        h.step();
+        if followed.is_none() && meter(h) != before {
+            followed = Some(Instant::now());
+        }
+        let settled = followed.is_some_and(|f| f.elapsed() > Duration::from_millis(1100));
+        if settled && start.elapsed() > Duration::from_millis(1600) {
+            return;
         }
     }
 }
@@ -197,6 +225,25 @@ fn a_string_is_tuned_saved_and_a_dead_pin_is_stopped() {
     let run = db.unfinished_run(1, RunKind::Fine).unwrap().unwrap();
     let results: Vec<_> = db.actions(run.id).unwrap().iter().map(|a| a.stopped).collect();
     assert_eq!(results, [None, Some(StopReason::NoResponse)]);
+}
+
+#[test]
+fn only_the_chosen_octave_is_tuned() {
+    let dir = tempfile::tempdir().unwrap();
+    diagnosed(dir.path());
+    let mut h = open(dir.path());
+    go_to_tuning_of(&mut h, i18n::JOB_TEMPERAMENT);
+    let map = StringMap::default();
+    let octave = (33..=45).filter_map(KeyIndex::new);
+    let total = octave.map(|k| usize::from(map.strings(k))).sum();
+    wait_for(&mut h, &i18n::strings_done(0, total));
+    let title = |key, string, of| {
+        i18n::card_title(KeyIndex::new(key).unwrap(), StringIndex::new(string).unwrap(), of)
+    };
+    wait_for(&mut h, &title(33, 1, map.strings(KeyIndex::new(33).unwrap())));
+    // The lowest key of the job has no neighbour below.
+    press(&mut h, i18n::PREVIOUS_KEY);
+    h.get_by_label(&title(33, 1, map.strings(KeyIndex::new(33).unwrap())));
 }
 
 #[test]
