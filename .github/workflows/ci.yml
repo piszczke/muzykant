@@ -11,6 +11,7 @@ on:
         type: string
         required: true
 
+# Actions are pinned to commits: a tag can be moved to other code, a commit cannot.
 permissions:
   contents: read
 
@@ -31,8 +32,8 @@ jobs:
           git checkout --detach FETCH_HEAD
       - run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev mesa-vulkan-drivers
       - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2
         with:
           tool: nextest,cargo-deny
       - run: python3 -m unittest discover -s tools
@@ -40,7 +41,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo nextest run --workspace --release --locked
       - run: cargo test -p muzykant-core --test accuracy --release --locked -- --nocapture
-      - run: cargo deny check licenses bans sources
+      - run: cargo deny check
 
   windows:
     runs-on: windows-latest
@@ -53,7 +54,9 @@ jobs:
           git fetch --depth 1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      # A release is built from sources only, not from what earlier runs left behind.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: inputs.build != 'release'
       - name: Name this build
         shell: bash
         env:
@@ -73,7 +76,18 @@ jobs:
             if ($info.ProductName -ne 'muzykant' -or $info.OriginalFilename -ne $file.Name) { throw "$name has no description" }
             if (-not $info.ProductVersion.StartsWith($info.FileVersion.Substring(0, 3))) { throw "$name has a wrong version" }
           }
-      - uses: actions/upload-artifact@v4
+      - name: Libraries must come from Windows, not from the folder of the program
+        shell: pwsh
+        run: |
+          python tools/pe_flags.py target/release/muzykant.exe target/release/muzykant-cli.exe
+          if ($LASTEXITCODE) { throw 'protections are missing' }
+          mkdir planted | Out-Null
+          Copy-Item target/release/muzykant.exe planted
+          foreach ($dll in 'dwmapi', 'uxtheme', 'dxgi', 'opengl32') { Set-Content "planted/$dll.dll" 'not a library' }
+          $p = Start-Process planted/muzykant.exe --version -PassThru
+          if (-not $p.WaitForExit(30000)) { $p.Kill(); throw 'the program did not start' }
+          if ($p.ExitCode) { throw "the program took a planted library: $($p.ExitCode)" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: muzykant-windows
           path: |
@@ -93,7 +107,7 @@ jobs:
           git clone --no-checkout --depth 1 "https://github.com/$GITHUB_REPOSITORY" .
           git fetch --depth 1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2
         with:
           tool: cocogitto
       - run: cog verify "$TITLE"

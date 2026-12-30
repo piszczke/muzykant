@@ -1,0 +1,25 @@
+# New holes are found in old packages, also when nobody changes the code.
+name: Audit
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    runs-on: ubuntu-24.04
+    steps:
+      # actions/checkout cannot fetch SHA-256 repositories.
+      - name: Checkout
+        run: |
+          git clone --no-checkout --depth 1 "https://github.com/$GITHUB_REPOSITORY" .
+          git fetch --depth 1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2
+        with:
+          tool: cargo-deny
+      - run: cargo deny check advisories
