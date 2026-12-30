@@ -8,6 +8,7 @@ use muzykant_app::{
     i18n,
     input::Source,
     session::Session,
+    signal::Cue,
     state::{Form, Intent, Screen, State},
     theme, view,
     work::Work,
@@ -340,9 +341,62 @@ fn stop_covers_the_order_until_confirmed() {
     assert!(h.query_by_label(i18n::TIGHTEN).is_none());
     h.get_by_label(i18n::STOP);
     h.snapshot("action_stop");
+    // A foot may already be on its way down when the string stops answering.
+    h.key_press(Key::PageDown);
+    h.run();
+    assert!(h.state().intents.is_empty());
     h.key_press(Key::Space);
     h.run();
     assert_eq!(h.state().intents, [Intent::Confirm]);
+}
+
+#[test]
+fn a_pedal_confirms_the_mutes_and_repeats_the_signal() {
+    for (next, back) in [
+        (Key::PageDown, Key::PageUp),
+        (Key::ArrowRight, Key::ArrowLeft),
+        (Key::ArrowDown, Key::ArrowUp),
+    ] {
+        let mut h = window(tuning(&[0.2]));
+        h.key_press(next);
+        h.run();
+        h.key_press(back);
+        h.run();
+        assert_eq!(h.state().intents, [Intent::Confirm, Intent::RepeatSignal]);
+        // Nothing to confirm while a strike is awaited.
+        h.state_mut().state.work.as_mut().unwrap().confirm();
+        h.key_press(next);
+        h.run();
+        assert_eq!(h.state().intents.len(), 2);
+    }
+    let mut h = window(whole(&[-9.0, 0.0, 9.0]));
+    h.key_press(Key::PageDown);
+    h.run();
+    assert_eq!(h.state().intents, [Intent::RedoKey]);
+}
+
+#[test]
+fn signals_can_be_heard_before_the_work_and_turned_off() {
+    let mut s = state(49);
+    s.screen = Screen::Checklist;
+    s.speaker_problem = Some(i18n::NO_SPEAKER.into());
+    let mut h = window(s);
+    h.get_by_label(i18n::NO_SPEAKER);
+    h.get_by_label(i18n::cue(Cue::Stop).0).click();
+    h.run();
+    h.get_by_label(i18n::SIGNALS_ON).click();
+    h.run();
+    assert!(!h.state().state.settings.sounds);
+    assert_eq!(h.state().intents, [Intent::Play(Cue::Stop), Intent::SaveSettings]);
+
+    let mut h = window(tuning(&[]));
+    h.key_press(Key::D);
+    h.run();
+    assert!(!h.state().state.settings.sounds);
+    h.get_by_label(i18n::SOUNDS).click();
+    h.run();
+    assert!(h.state().state.settings.sounds);
+    assert_eq!(h.state().intents, [Intent::SaveSettings, Intent::SaveSettings]);
 }
 
 #[test]

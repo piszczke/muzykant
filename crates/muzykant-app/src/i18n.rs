@@ -1,6 +1,6 @@
 //! All Polish text and the only place where keys get names.
 
-use crate::work::Check;
+use crate::{signal::Cue, work::Check};
 use muzykant_core::{
     KeyIndex, KeyRange, Rejection, StringIndex,
     diagnosis::{Advice, Spread, Suspicion},
@@ -228,6 +228,29 @@ pub fn job(keys: usize, strings: usize) -> String {
     format!("Klawisze: {keys}   Struny: {strings}")
 }
 
+pub const SOUNDS: &str = "Sygnały dźwiękowe";
+pub const SIGNALS_TITLE: &str = "Sygnały i pedał";
+pub const SIGNALS_ON: &str = "Dźwięki przy strojeniu (klawisz D)";
+pub const SIGNALS_HELP: &str = "Po każdym uderzeniu usłyszysz, co dalej, bez patrzenia na ekran. Uderzaj dopiero po sygnale: przez pół sekundy od niego apka nie słucha. Słuchawki lub głośnik na kablu, bo Bluetooth się spóźnia. Kliknij, żeby posłuchać:";
+pub const PEDAL_HELP: &str = "Pedał do przewracania stron: prawy potwierdza kliny, lewy powtarza ostatni sygnał. Po STOP pedał nie działa: sprawdź kołek i naciśnij spację.";
+pub const NO_SPEAKER: &str = "Nie widzę głośnika ani słuchawek, więc sygnałów nie będzie.";
+
+pub fn speaker_failed(reason: &str) -> String {
+    format!("Dźwięk nie działa: {reason}. Sygnałów nie będzie.")
+}
+
+/// What a signal sounds like, and what it means.
+pub fn cue(cue: Cue) -> (&'static str, &'static str) {
+    match cue {
+        Cue::Up => ("Dwa tony w górę", "naciągnij i uderz"),
+        Cue::Down => ("Dwa tony w dół", "poluzuj i uderz"),
+        Cue::Again => ("Jeden krótki", "puść klucz i uderz mocno"),
+        Cue::Done => ("Trzy tony w górę", "gotowe, przełóż kliny"),
+        Cue::Look => ("Jeden długi, niski", "spójrz na ekran"),
+        Cue::Stop => ("Syrena", "STOP, puść klucz"),
+    }
+}
+
 pub const START_TUNING: &str = "Zaczynam stroić";
 pub const MUTES_READY: &str = "Kliny i klucz gotowe (spacja)";
 pub const PIN_CHECKED: &str = "Sprawdzone, uderzę od nowa (spacja)";
@@ -345,13 +368,15 @@ pub const USE_TEST_PIANO: &str = "Włącz pianino próbne";
 pub const END_TUTORIAL: &str = "Zaczynam";
 pub const CLOSE: &str = "Zamknij (Esc)";
 pub const SHORTCUTS_TITLE: &str = "Skróty";
-pub const SHORTCUTS: [(&str, &str); 6] = [
-    ("Strzałki", "poprzedni i następny klawisz"),
+pub const SHORTCUTS: [(&str, &str); 8] = [
+    ("Strzałki", "poprzedni i następny klawisz, poza strojeniem"),
     ("S", "ściąga o wybranym klawiszu"),
     ("I", "samouczek"),
     ("F", "siatka częstotliwości"),
     ("P", "pokazuje i chowa pięciolinię"),
     ("Spacja", "potwierdzenie klinów przy strojeniu"),
+    ("D", "sygnały dźwiękowe przy strojeniu"),
+    ("Pedał", "przy strojeniu: prawy potwierdza, lewy powtarza sygnał"),
 ];
 
 pub fn db(level: f64) -> String {

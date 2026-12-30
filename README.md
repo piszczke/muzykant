@@ -94,14 +94,16 @@ Naukę zacznij od samouczka (klawisz `I`). Nie potrzebujesz pianina ani mikrofon
 | `S` | ściąga o wybranym klawiszu |
 | `F` | siatka częstotliwości na wodospadzie |
 | `P` | chowa i pokazuje pięciolinię; wodospad zajmuje jej miejsce |
-| strzałki | poprzedni i następny klawisz |
+| strzałki | poprzedni i następny klawisz (poza strojeniem) |
 | spacja | potwierdzenie klinów przy strojeniu |
+| `D` | włącza i wyłącza sygnały dźwiękowe przy strojeniu |
+| pedał do przewracania stron | przy strojeniu: prawy potwierdza kliny, lewy powtarza sygnał |
 
 Liczbę klawiszy (88, 85, 76, 73, 61, 49 lub własny zakres) wybierasz na górnym pasku, a osobno dla każdego pianina w jego profilu. Kulka na pięciolinii pokazuje dźwięk, który słychać, także gdy to nie jest wybrany klawisz.
 
 Przycisk „Diagnoza” prowadzi przez 88 klawiszy i zapisuje każdy odczyt od razu, więc można przerwać i wrócić. Dane leżą w `%LOCALAPPDATA%\muzykant` (Windows) albo `~/.local/share/muzykant` (Linux); inny folder podasz przez `--db`. Ten sam folder czyta `muzykant-cli report --db`.
 
-Po diagnozie przycisk „Strojenie” pyta, co stroić: całe pianino, oktawę f–f¹ (dobra na pierwszy raz), najgorsze klawisze albo własny zakres. Możesz też pracować z taśmą filcową ([ADR 0008](docs/adr/0008-zakres-strojenia.md)). Potem apka prowadzi struna po strunie: ustaw kliny, uderz, naciągnij lub poluzuj, uderz znowu. Nastrojona struna przechodzi próbę: dwa mocne uderzenia bez dotykania klucza. Po ostatniej strunie wyjmujesz kliny, a apka sprawdza cały klawisz ([ADR 0007](docs/adr/0007-proba-trzymania.md)). Gdy struna nie reaguje albo idzie w złą stronę, apka każe przerwać. Na pianinie próbnym kołek obracasz przyciskiem „Próbne: obróć kołek”. **Progi bezpieczeństwa sprawdzono tylko w syntezie** ([ADR 0005](docs/adr/0005-straznik-i-limity.md)), więc nie strój jeszcze według nich prawdziwego pianina.
+Po diagnozie przycisk „Strojenie” pyta, co stroić: całe pianino, oktawę f–f¹ (dobra na pierwszy raz), najgorsze klawisze albo własny zakres. Możesz też pracować z taśmą filcową ([ADR 0008](docs/adr/0008-zakres-strojenia.md)). Potem apka prowadzi struna po strunie: ustaw kliny, uderz, naciągnij lub poluzuj, uderz znowu. Nastrojona struna przechodzi próbę: dwa mocne uderzenia bez dotykania klucza. Po ostatniej strunie wyjmujesz kliny, a apka sprawdza cały klawisz ([ADR 0007](docs/adr/0007-proba-trzymania.md)). Gdy struna nie reaguje albo idzie w złą stronę, apka każe przerwać. Po każdym uderzeniu słychać sygnał, co dalej, więc nie trzeba patrzeć na ekran ([ADR 0009](docs/adr/0009-sygnaly-i-pedal.md)). Na pianinie próbnym kołek obracasz przyciskiem „Próbne: obróć kołek”. **Progi bezpieczeństwa sprawdzono tylko w syntezie** ([ADR 0005](docs/adr/0005-straznik-i-limity.md)), więc nie strój jeszcze według nich prawdziwego pianina.
 
 Plik `.exe` dla Windows buduje się w WSL (potrzebny `mingw-w64`):
 

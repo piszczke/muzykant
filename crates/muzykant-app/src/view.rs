@@ -232,6 +232,16 @@ fn top_bar(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
                     }
                 }
             }
+            if state.screen == Screen::Tune {
+                let on = state.settings.sounds;
+                let button = ui.selectable_label(on, "D");
+                button.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, i18n::SOUNDS)
+                });
+                if button.on_hover_text(i18n::SOUNDS).clicked() {
+                    toggle_sounds(state, intents);
+                }
+            }
             if state.screen == Screen::Meter {
                 let mut keys = state.map.keys;
                 let picker = keyboard_picker(ui, "keyboard", &mut keys);
@@ -379,6 +389,39 @@ fn chorus(ui: &mut Ui, state: &mut State) {
     child(ui, below, |ui| ui.label(text(line, theme::BODY, theme::TEXT)));
 }
 
+fn toggle_sounds(state: &mut State, intents: &mut Vec<Intent>) {
+    state.settings.sounds = !state.settings.sounds;
+    intents.push(Intent::SaveSettings);
+}
+
+/// Pressed just now, not held: a foot stays on a pedal longer than a finger on a key.
+fn struck(ui: &Ui, keys: &[egui::Key]) -> bool {
+    let fresh = |e: &egui::Event| matches!(e, egui::Event::Key { key, pressed: true, repeat: false, .. } if keys.contains(key));
+    ui.input(|i| i.events.iter().any(fresh))
+}
+
+/// Page-turning pedals send one of these pairs, depending on the model and its mode.
+const PEDAL_NEXT: [egui::Key; 3] =
+    [egui::Key::PageDown, egui::Key::ArrowRight, egui::Key::ArrowDown];
+const PEDAL_BACK: [egui::Key; 3] = [egui::Key::PageUp, egui::Key::ArrowLeft, egui::Key::ArrowUp];
+
+fn tuning_keys(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
+    if struck(ui, &[egui::Key::D]) {
+        toggle_sounds(state, intents);
+    }
+    if struck(ui, &PEDAL_BACK) {
+        intents.push(Intent::RepeatSignal);
+    }
+    let (space, pedal) = (struck(ui, &[egui::Key::Space]), struck(ui, &PEDAL_NEXT));
+    let Some(w) = state.tuned() else { return };
+    // After a stop the pin has to be looked at, so a foot is not enough (ADR 0009).
+    if w.order().is_none() && (space || pedal) || w.is_stopped() && space {
+        intents.push(Intent::Confirm);
+    } else if w.failed().is_some() && (space || pedal) {
+        intents.push(Intent::RedoKey);
+    }
+}
+
 fn keys_pressed(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
     if ui.ctx().egui_wants_keyboard_input() {
         return;
@@ -402,8 +445,10 @@ fn keys_pressed(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
     if pressed(egui::Key::F) {
         state.grid = !state.grid;
     }
-    // There is no staff to hide while tuning.
-    if pressed(egui::Key::P) && state.screen != Screen::Tune {
+    if state.screen == Screen::Tune {
+        return tuning_keys(ui, state, intents);
+    }
+    if pressed(egui::Key::P) {
         state.settings.staff_hidden = !state.settings.staff_hidden;
         intents.push(Intent::SaveSettings);
     }
@@ -411,14 +456,6 @@ fn keys_pressed(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
         i16::from(i.key_pressed(egui::Key::ArrowRight))
             - i16::from(i.key_pressed(egui::Key::ArrowLeft))
     });
-    let confirms = state.tuned().is_some_and(|w| w.order().is_none() || w.is_stopped());
-    if confirms && ui.input(|i| i.key_pressed(egui::Key::Space)) {
-        intents.push(Intent::Confirm);
-    } else if state.tuned().is_some_and(|w| w.failed().is_some())
-        && ui.input(|i| i.key_pressed(egui::Key::Space))
-    {
-        intents.push(Intent::RedoKey);
-    }
     if by != 0 {
         intents.extend(state.neighbour(by).map(Intent::SelectKey));
     }

@@ -27,6 +27,7 @@ fn open(folder: &Path) -> Harness<'static, App> {
         key: KeyIndex::A4,
         a4_hz: 440.0,
         show_frame_time: false,
+        silent: true,
         folder: folder.into(),
     };
     Harness::builder().with_size([1368.0, 912.0]).build_eframe(|cc| App::new(&cc.egui_ctx, options))

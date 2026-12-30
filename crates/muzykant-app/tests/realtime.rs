@@ -1,7 +1,7 @@
 //! The audio callback must not touch the heap.
 #![allow(unsafe_code)]
 
-use muzykant_app::input::Feed;
+use muzykant_app::{input::Feed, speaker::Drain};
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     cell::Cell,
@@ -50,4 +50,18 @@ fn feeding_the_ring_never_allocates_even_when_it_is_full() {
     assert_eq!(dropouts.load(Ordering::Relaxed), 1);
     assert_eq!(consumer.slots(), 1000);
     assert_eq!(consumer.pop(), Ok(0.5), "left channel only");
+}
+
+#[test]
+fn playing_never_allocates_and_ends_in_silence() {
+    let (mut producer, consumer) = rtrb::RingBuffer::new(10);
+    for _ in 0..10 {
+        producer.push(0.5).unwrap();
+    }
+    let mut drain = Drain::new(consumer);
+    let mut stereo = [1i16; 24];
+    let before = CALLS.with(Cell::get);
+    drain.fill(&mut stereo, 2);
+    assert_eq!(CALLS.with(Cell::get), before);
+    assert_eq!((stereo[0], stereo[19], stereo[20], stereo[23]), (16_384, 16_384, 0, 0));
 }

@@ -214,6 +214,11 @@ impl Work {
         (self.ear != Ear::Closed).then_some(order)
     }
 
+    /// Whether the strike being measured counts.
+    pub fn hears(&self) -> bool {
+        self.ear == Ear::Open && (self.is_whole() || !self.is_stopped())
+    }
+
     pub fn is_stopped(&self) -> bool {
         matches!(self.guard.order(), Order::Stop(_))
     }
