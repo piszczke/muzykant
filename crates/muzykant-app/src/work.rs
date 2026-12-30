@@ -9,6 +9,10 @@ use muzykant_core::{
 };
 use muzykant_store::{Action, Piano};
 
+/// A string left within a cent of its target cannot be stored further from the curve than
+/// this. If it is, the record is damaged and other strings must not follow it.
+const BELIEVABLE_CENTS: f64 = 5.0;
+
 fn waits_for_strip(task: &Task) -> bool {
     task.of == 3 && task.goal == Goal::Unison
 }
@@ -81,7 +85,8 @@ impl Work {
         let tasks = job.tasks(&piano.profile.map, states);
         let mark = |t: &Task| {
             let hz = done.iter().rev().find(|(k, s, _)| (*k, *s) == (t.key, t.string));
-            hz.map_or(Mark::Open, |(.., hz)| Mark::Done(*hz))
+            let near = |hz: f64| curve.offset_cents(t.key, hz).abs() <= BELIEVABLE_CENTS;
+            hz.filter(|(.., hz)| near(*hz)).map_or(Mark::Open, |(.., hz)| Mark::Done(*hz))
         };
         let marks = tasks.iter().map(mark).collect();
         let guard = Guard::new(curve.a4_hz, 0.0);
@@ -417,6 +422,19 @@ mod tests {
         assert!(w.is_whole());
         w.skip();
         assert_ne!(w.key(), Some(key));
+    }
+
+    #[test]
+    fn a_damaged_record_does_not_lead_other_strings() {
+        let string = StringIndex::new(2).unwrap();
+        let done = |cents| {
+            let hz = shift_cents(TargetCurve::typical(440.0).f1_hz(KeyIndex::A4), cents);
+            let mut w = work(&[(KeyIndex::A4, string, hz)]);
+            w.go_to(KeyIndex::A4);
+            (at(&w), w.is_unison())
+        };
+        assert_eq!(done(0.9), ((49, 1), true));
+        assert_eq!(done(50.0), ((49, 2), false));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use crate::wav::{self, WavError};
 use muzykant_core::tuning::StopReason;
 use muzykant_core::{KeyIndex, Measurement, StringIndex, StringMap, TargetCurve};
-use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
+use rusqlite::{Connection, OptionalExtension, Row, config::DbConfig, params, types::Type};
 use rusqlite_migration::{M, Migrations};
 use std::{
     path::{Path, PathBuf},
@@ -131,10 +131,37 @@ fn bad_column(
     rusqlite::Error::FromSqlConversionFailure(column, Type::Text, e.into())
 }
 
+/// Recordings may hold more than a piano, so on a shared computer they are for one user.
+/// On Windows the folder of the user is private already.
+fn create_private(folder: &Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(folder)
+}
+
+/// Only what this app writes: `wav/…/….wav`. A database may come from someone else, and its
+/// paths must not lead to other files or, on Windows, to someone's server.
+fn is_own_recording(path: &str) -> bool {
+    let plain = |part: &str| {
+        !part.starts_with('.')
+            && !part.is_empty()
+            && part.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    };
+    path.starts_with("wav/") && path.ends_with(".wav") && path.split('/').all(plain)
+}
+
 impl Db {
     pub fn open(folder: &Path) -> Result<Self> {
-        std::fs::create_dir_all(folder)?;
+        create_private(folder)?;
         let mut conn = Connection::open(folder.join("muzykant.db"))?;
+        // The file is data. Nothing inside it may run or reach outside it (ADR 0010).
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, false)?;
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_VIEW, false)?;
+        conn.pragma_update(None, "cell_size_check", true)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         // Every reading must survive a power cut, not only a crash.
         conn.pragma_update(None, "synchronous", "FULL")?;
@@ -333,10 +360,18 @@ impl Db {
         let rows = q.query_map([run], |r| {
             let (string, json, wav): (Option<u8>, String, String) =
                 (r.get(1)?, r.get(2)?, r.get(3)?);
+            let measurement: Measurement =
+                serde_json::from_str(&json).map_err(|e| bad_column(2, e))?;
+            if measurement.f1_hz <= 0.0 {
+                return Err(bad_column(2, "impossible pitch"));
+            }
+            if !is_own_recording(&wav) {
+                return Err(bad_column(3, "recording outside the folder"));
+            }
             Ok(StoredStrike {
                 id: r.get(0)?,
                 string: string.and_then(StringIndex::new),
-                measurement: serde_json::from_str(&json).map_err(|e| bad_column(2, e))?,
+                measurement,
                 wav: self.folder.join(wav),
             })
         })?;

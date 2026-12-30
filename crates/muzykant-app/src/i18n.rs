@@ -199,6 +199,7 @@ pub fn from_key(what: &str, key: u8) -> String {
 
 pub const TUNING: &str = "Strojenie";
 pub const TUNING_NEEDS_DIAGNOSIS: &str = "Najpierw zrób diagnozę tego pianina i kliknij „Podsumuj”. Bez niej nie ma krzywej, do której można stroić.";
+pub const BAD_CURVE: &str = "Z tej diagnozy wyszła krzywa, do której nie wolno stroić: któryś klawisz odbiega o ponad pół tonu. Zrób diagnozę jeszcze raz.";
 pub const CHECKLIST_TITLE: &str = "Zanim ruszysz kołek";
 pub const CHECKLIST_HELP: &str = "Zaznacz wszystko, co się zgadza. Progi bezpieczeństwa sprawdzono dotąd tylko na pianinie próbnym, więc kręć po trochu i słuchaj.";
 pub const CHECKLIST: [&str; 5] = [

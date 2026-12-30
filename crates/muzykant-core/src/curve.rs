@@ -10,8 +10,13 @@ use serde::{Deserialize, Serialize};
 /// Bumped whenever the same measurements give a different curve.
 pub const CURVE_VERSION: u32 = 1;
 
+/// Even the ends of a small piano stay well within this distance from equal temperament.
+/// A curve that goes further would pull strings towards another note.
+const MAX_STRETCH_CENTS: f64 = 100.0;
+
 /// What every key is tuned to. The only legal source of tuning targets.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "RawCurve")]
 pub struct TargetCurve {
     pub version: u32,
     pub a4_hz: f64,
@@ -23,7 +28,40 @@ pub struct TargetCurve {
     b: Vec<f64>,
 }
 
+/// As stored, before anyone has looked whether it makes sense.
+#[derive(Deserialize)]
+struct RawCurve {
+    version: u32,
+    a4_hz: f64,
+    measured_keys: usize,
+    f1_hz: Vec<f64>,
+    b: Vec<f64>,
+}
+
+impl TryFrom<RawCurve> for TargetCurve {
+    type Error = &'static str;
+    fn try_from(r: RawCurve) -> Result<Self, Self::Error> {
+        let RawCurve { version, a4_hz, measured_keys, f1_hz, b } = r;
+        let curve = Self { version, a4_hz, measured_keys, f1_hz, b };
+        curve.is_plausible().then_some(curve).ok_or("damaged target curve")
+    }
+}
+
 impl TargetCurve {
+    /// Whether it is safe to tune to.
+    pub fn is_plausible(&self) -> bool {
+        let near = |k: KeyIndex| {
+            let hz = self.f1_hz(k);
+            hz > 0.0
+                && cents_between(hz, k.equal_tempered_hz(self.a4_hz)).abs() <= MAX_STRETCH_CENTS
+        };
+        (380.0..=480.0).contains(&self.a4_hz)
+            && self.f1_hz.len() == KeyIndex::COUNT
+            && self.b.len() == KeyIndex::COUNT
+            && self.b.iter().all(|b| (0.0..=0.2).contains(b))
+            && KeyIndex::all().all(near)
+    }
+
     /// Curve of a typical piano, for use before the first run.
     pub fn typical(a4_hz: f64) -> Self {
         Self::from_measured(&[None; KeyIndex::COUNT], &StringMap::default(), a4_hz)
@@ -156,6 +194,21 @@ mod tests {
         }
     }
     const REFERENCE: [(u8, f64); 5] = [(1, -12.9), (13, -7.2), (37, -2.9), (61, 3.0), (88, 25.8)];
+
+    #[test]
+    fn curves_of_real_pianos_are_plausible_and_absurd_ones_are_not() {
+        for a4_hz in [380.0, 415.0, 440.0, 480.0] {
+            for factor in [0.3, 1.0, 3.0] {
+                let b = std::array::from_fn(|i| {
+                    KeyIndex::new(i as u8 + 1).map(|k| typical_b(k) * factor)
+                });
+                let c = TargetCurve::from_measured(&b, &StringMap::default(), a4_hz);
+                assert!(c.is_plausible(), "{a4_hz} {factor}");
+            }
+        }
+        let absurd = [Some(0.09); KeyIndex::COUNT];
+        assert!(!TargetCurve::from_measured(&absurd, &StringMap::default(), 440.0).is_plausible());
+    }
 
     #[test]
     fn a4_is_exact_and_the_curve_rises() {
