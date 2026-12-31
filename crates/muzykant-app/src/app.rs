@@ -489,6 +489,7 @@ impl App {
             Reply::Tuning { piano, run, curve, done } => {
                 self.start_tuning(ctx, *piano, run, *curve, &done);
             }
+            Reply::BadCurve => self.state.notice = Some(i18n::BAD_CURVE.into()),
             Reply::NothingToShow => self.state.notice = Some(i18n::NOTHING_MEASURED.into()),
             Reply::Failed(reason) => self.state.notice = Some(i18n::store_failed(&reason)),
         }

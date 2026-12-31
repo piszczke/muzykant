@@ -9,7 +9,16 @@ pub enum WavError {
     Wav(#[from] hound::Error),
     #[error("WAV has no samples")]
     Empty,
+    #[error("sample rate of {0} Hz is not between 8 and 384 kHz")]
+    SampleRate(u32),
+    #[error("WAV is too long, split it")]
+    TooLong,
 }
+
+/// Buffers follow the sample rate, so a made-up one could take all the memory.
+const SAMPLE_RATES: std::ops::RangeInclusive<u32> = 8_000..=384_000;
+/// All channels together: over half an hour of stereo at 48 kHz, 800 MB in memory.
+const MAX_SAMPLES: u32 = 200_000_000;
 
 pub struct Recording {
     pub sample_rate: u32,
@@ -23,6 +32,12 @@ pub struct Recording {
 pub fn read(path: &Path) -> Result<Recording, WavError> {
     let mut reader = WavReader::open(path)?;
     let spec = reader.spec();
+    if !SAMPLE_RATES.contains(&spec.sample_rate) {
+        return Err(WavError::SampleRate(spec.sample_rate));
+    }
+    if reader.len() > MAX_SAMPLES {
+        return Err(WavError::TooLong);
+    }
     let all: Vec<f32> = match spec.sample_format {
         SampleFormat::Float => reader.samples::<f32>().collect::<Result<_, _>>()?,
         SampleFormat::Int => {

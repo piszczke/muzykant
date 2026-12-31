@@ -127,6 +127,7 @@ Dla nas: zacznij od tych trzech wartości, a po każdym runie policz rzeczywiste
 - Ostrzeżenie, gdy struna jest wyraźnie ponad celem, i blokada akcji ponad ustawiony limit.
 - Instrument niżej o ok. pół tonu lub z rdzą na strunach: apka zaleca najpierw ocenę stroiciela.
 - Okulary ochronne na liście startowej strojenia.
+- Krzywa dalej niż 100 centów od stroju równomiernego nie może być celem ([ADR 0010](adr/0010-bezpieczenstwo-aplikacji.md)).
 
 ### 3.9 Notacja: H to nie B
 

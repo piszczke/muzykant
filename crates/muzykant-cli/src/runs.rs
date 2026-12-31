@@ -118,7 +118,9 @@ pub fn report(args: &RunArgs) -> anyhow::Result<()> {
     let db = open(&args.db)?;
     let (piano, run) = find(&db, args.run)?;
     let d = diagnosis(&db, &piano, &run)?;
-    println!("{}, run {}, A4 = {} Hz", piano.profile.name, run.id, run.a4_hz);
+    // A name from someone else's database must not steer the terminal.
+    let name: String = piano.profile.name.chars().filter(|c| !c.is_control()).collect();
+    println!("{name}, run {}, A4 = {} Hz", run.id, run.a4_hz);
     println!("Zmierzone klawisze: {} z 88", d.keys.len());
     println!(
         "W tolerancji: {:.0}%   poza: {:.0}%   niejasne: {:.0}%",

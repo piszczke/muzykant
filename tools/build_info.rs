@@ -41,6 +41,11 @@ pub fn embed(file: &str, description: &str) -> io::Result<()> {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        // Windows looks for libraries next to the program first, and that is often the folder
+        // with downloads. Everything this program links to lives in System32.
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    }
     winresource::WindowsResource::new()
         .set_language(0x0415)
         .set_icon("../../assets/icon.ico")

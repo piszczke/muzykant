@@ -30,6 +30,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo nextest run --workspace
 cargo test -p muzykant-core --test accuracy --release   # bramka dokładności
+cargo deny check                                        # podatności, licencje, źródła paczek
 
 cargo build --release --target x86_64-pc-windows-gnu -p muzykant-app   # .exe z WSL
 docker compose up -d                                 # Grafana na :3000

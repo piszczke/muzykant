@@ -85,6 +85,8 @@ pub enum Reply {
         curve: Box<TargetCurve>,
         done: Vec<(KeyIndex, StringIndex, f64)>,
     },
+    /// The curve makes no sense, so nothing may be tuned to it.
+    BadCurve,
     /// The run has no readings.
     NothingToShow,
     Failed(String),
@@ -217,9 +219,17 @@ fn obey(db: &mut Db, folder: &Path, command: Command) -> Result<Option<Reply>, S
             })
         }
         Command::Tune { piano, curve, device } => {
+            if !curve.is_plausible() {
+                return Ok(Some(Reply::BadCurve));
+            }
             let diagnosis = last_diagnosis(db, &piano)?.map_or(0, |(run, _)| run);
             let old = db.unfinished_run(piano.id, RunKind::Fine)?;
-            let old_curve = old.as_ref().map(|r| db.curve(r.id)).transpose()?.flatten();
+            let old_curve = match old.as_ref().map(|r| db.curve(r.id)).transpose() {
+                Ok(c) => c.flatten(),
+                // Damaged, so the work starts anew from the diagnosis.
+                Err(StoreError::Json(_)) => None,
+                Err(e) => return Err(e),
+            };
             let (run, curve) = match (old, old_curve) {
                 // A newer diagnosis has made the old curve out of date.
                 (Some(r), Some(c)) if r.id > diagnosis => (r.id, Box::new(c)),
