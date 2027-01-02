@@ -30,6 +30,10 @@ pub const TITLE: f32 = 24.0;
 pub const VERB: f32 = 44.0;
 /// Order on the tuning card.
 pub const ORDER: f32 = 60.0;
+/// The same order seen from the piano, two metres away.
+pub const FAR_ORDER: f32 = 150.0;
+/// Card height at which the far view has its full size.
+pub const FAR_HEIGHT: f32 = 430.0;
 pub const VALUE: f32 = 26.0;
 pub const BODY: f32 = 16.0;
 pub const SMALL: f32 = 13.0;

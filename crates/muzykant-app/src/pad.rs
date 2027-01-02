@@ -3,7 +3,7 @@
 
 use crate::{
     state::{Intent, Screen, State},
-    view::{close_topmost, go_on},
+    view::{close_topmost, go_on, toggle_far},
 };
 use eframe::egui::{Event, FocusDirection, Key, Modifiers, Popup, Ui};
 use std::sync::mpsc::{Receiver, channel};
@@ -166,6 +166,7 @@ fn on_tuning(button: Button, state: &mut State, intents: &mut Vec<Intent>) {
         Button::A => go_on(state, false, intents),
         Button::B => close_topmost(state),
         Button::X => intents.push(Intent::RepeatSignal),
+        Button::Menu => toggle_far(state, intents),
         // After a stop the pin has to be looked at first (ADR 0009, 0011).
         Button::Y if state.tuned().is_some_and(|w| !w.is_stopped()) => {
             intents.push(Intent::SkipString);
