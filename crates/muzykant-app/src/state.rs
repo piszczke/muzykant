@@ -4,6 +4,7 @@ use crate::{
     engine::{Event, Row, Task},
     i18n,
     input::Source,
+    pad,
     session::Session,
     signal::Cue,
     staff::Flight,
@@ -159,6 +160,9 @@ pub struct State {
     pub notice: Option<String>,
     /// Why there are no signals.
     pub speaker_problem: Option<String>,
+    /// Presses of the pad that have not been carried out yet.
+    pub pad: Vec<pad::Button>,
+    pub pad_connected: bool,
     pub dropouts: u64,
     pub frame_p95_ms: Option<f32>,
 }
@@ -231,6 +235,8 @@ impl State {
             strobe_phase: 0.0,
             notice: None,
             speaker_problem: None,
+            pad: Vec::new(),
+            pad_connected: false,
             dropouts: 0,
             frame_p95_ms: None,
         }

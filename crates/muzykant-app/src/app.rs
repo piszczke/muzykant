@@ -3,6 +3,7 @@ use crate::{
     i18n,
     input::{self, Input, Source},
     keeper::{Command, Keeper, Reply},
+    pad,
     session::Session,
     signal::{Cue, Deaf},
     speaker::Speaker,
@@ -17,7 +18,11 @@ use muzykant_core::{
     tuning::{Op, Order},
 };
 use muzykant_store::Piano;
-use std::{path::PathBuf, sync::atomic::Ordering, time::Instant};
+use std::{
+    path::PathBuf,
+    sync::{atomic::Ordering, mpsc::Receiver},
+    time::Instant,
+};
 
 pub struct Options {
     pub source: Source,
@@ -35,6 +40,7 @@ pub struct App {
     running: Option<(Input, Engine)>,
     keeper: Keeper,
     speaker: Speaker,
+    pad: Receiver<pad::Signal>,
     last_cue: Option<Cue>,
     deaf: Deaf,
     frames: Option<FrameTimes>,
@@ -43,12 +49,13 @@ pub struct App {
 impl App {
     pub fn new(ctx: &egui::Context, options: Options) -> Self {
         theme::apply(ctx);
-        let repaint = ctx.clone();
+        let (repaint, pressed) = (ctx.clone(), ctx.clone());
         let mut app = Self {
             keeper: Keeper::start(options.folder, move || repaint.request_repaint()),
             state: State::new(options.key, options.a4_hz, options.source.clone()),
             running: None,
             speaker: if options.silent { Speaker::muted() } else { Speaker::default() },
+            pad: pad::listen(move || pressed.request_repaint()),
             last_cue: None,
             deaf: Deaf::default(),
             frames: options.show_frame_time.then(FrameTimes::default),
@@ -513,6 +520,15 @@ impl eframe::App for App {
         let replies: Vec<_> = self.keeper.replies.try_iter().collect();
         for reply in replies {
             self.on_reply(&ctx, reply);
+        }
+        // A pad steers the window that is in front, like a keyboard does.
+        let in_front = ctx.input(|i| i.focused);
+        for signal in self.pad.try_iter() {
+            match signal {
+                pad::Signal::Connected(any) => self.state.pad_connected = any,
+                pad::Signal::Pressed(button) if in_front => self.state.pad.push(button),
+                pad::Signal::Pressed(_) => {}
+            }
         }
         if let Some(times) = &mut self.frames {
             times.add(ctx.input(|i| i.unstable_dt), frame.info().cpu_usage);

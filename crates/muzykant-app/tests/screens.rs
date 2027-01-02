@@ -7,6 +7,7 @@ use muzykant_app::{
     engine::{Event, ROWS_PER_S, Row, Task},
     i18n,
     input::Source,
+    pad::Button,
     session::Session,
     signal::Cue,
     state::{Form, Intent, Screen, State},
@@ -591,4 +592,130 @@ fn tutorial_offers_the_test_piano_instead_of_a_microphone() {
     h.get_by_label(i18n::USE_TEST_PIANO).click();
     h.run();
     assert_eq!(h.state().intents, [Intent::SelectSource(Source::Synth)]);
+}
+
+fn pad(h: &mut Harness<'static, Window>, buttons: &[Button]) {
+    for button in buttons {
+        h.state_mut().state.pad.push(*button);
+        h.run();
+        assert!(h.state().state.pad.is_empty());
+    }
+}
+
+#[test]
+fn a_pad_walks_over_the_keys_and_opens_the_diagnosis() {
+    let mut h = window(state(49));
+    pad(&mut h, &[Button::Right, Button::Left, Button::Up, Button::Down]);
+    let key = |k| Intent::SelectKey(KeyIndex::new(k).unwrap());
+    assert_eq!(h.state().intents, [key(50), key(48), key(61), key(37)]);
+    pad(&mut h, &[Button::Y]);
+    assert!(h.state().state.sheet);
+    pad(&mut h, &[Button::B, Button::Menu]);
+    assert!(!h.state().state.sheet);
+    assert_eq!(h.state().intents[4..], [Intent::Show(Screen::Profile)]);
+}
+
+#[test]
+fn a_pad_leads_through_the_tutorial() {
+    let mut s = state(49);
+    s.tutorial = Some(0);
+    let mut h = window(s);
+    pad(&mut h, &[Button::A, Button::Right, Button::Left]);
+    assert_eq!(h.state().state.tutorial, Some(1));
+    pad(&mut h, &[Button::B]);
+    assert_eq!(h.state().state.tutorial, None);
+    assert!(h.state().intents.is_empty());
+}
+
+#[test]
+fn a_pad_steers_the_guided_pass() {
+    let mut s = state(40);
+    s.session = Some(Session::new(piano(), 1, &[], &[]));
+    s.screen = Screen::Guide;
+    let mut h = window(s);
+    pad(&mut h, &[Button::X, Button::Y, Button::Menu]);
+    assert_eq!(h.state().intents, [Intent::TakeBack, Intent::Skip, Intent::Finish]);
+}
+
+#[test]
+fn a_pad_confirms_the_mutes_but_never_a_stop() {
+    let mut h = window(tuning(&[0.2]));
+    pad(&mut h, &[Button::A, Button::X, Button::Y]);
+    let asked = [Intent::Confirm, Intent::RepeatSignal, Intent::SkipString];
+    assert_eq!(h.state().intents, asked);
+    // While a strike is awaited there is nothing to confirm, and the string must not change.
+    h.state_mut().state.work.as_mut().unwrap().confirm();
+    pad(&mut h, &[Button::A, Button::Left, Button::Right, Button::Up, Button::Down, Button::Menu]);
+    assert_eq!(h.state().intents.len(), 3);
+
+    let mut h = window(whole(&[-9.0, 0.0, 9.0]));
+    pad(&mut h, &[Button::A]);
+    assert_eq!(h.state().intents, [Intent::RedoKey]);
+
+    let mut h = window(tuning(&[-12.0, -12.0, -12.0]));
+    h.get_by_label(i18n::STOP);
+    pad(&mut h, &[Button::A, Button::Y, Button::B, Button::Menu]);
+    assert!(h.state().intents.is_empty());
+    pad(&mut h, &[Button::X]);
+    assert_eq!(h.state().intents, [Intent::RepeatSignal]);
+}
+
+/// Presses `down` until the field is reached.
+fn walk_to(h: &mut Harness<'static, Window>, label: &str) {
+    for _ in 0..40 {
+        if h.get_by_label(label).is_focused() {
+            break;
+        }
+        pad(h, &[Button::Down]);
+    }
+    assert!(h.get_by_label(label).is_focused(), "the pad cannot reach {label}");
+}
+
+#[test]
+fn a_pad_fills_in_the_checklist_and_starts() {
+    let mut s = state(49);
+    s.screen = Screen::Checklist;
+    s.form = Form::edit(&piano());
+    s.summary = Some(diagnosis());
+    s.pad_connected = true;
+    let mut h = window(s);
+    h.get_by_label(i18n::PAD_CONNECTED);
+    walk_to(&mut h, i18n::JOB_WORST);
+    pad(&mut h, &[Button::A]);
+    walk_to(&mut h, i18n::JOB_WORST_COUNT);
+    pad(&mut h, &[Button::Right, Button::Right, Button::Left]);
+    assert_eq!(h.state().state.job.scope, Scope::Worst(11));
+    for check in i18n::CHECKLIST {
+        walk_to(&mut h, check);
+        pad(&mut h, &[Button::A]);
+    }
+    assert!(h.state().state.checks.iter().all(|c| *c));
+    walk_to(&mut h, i18n::START_TUNING);
+    h.snapshot("pad_checklist");
+    pad(&mut h, &[Button::A, Button::Up]);
+    assert!(!h.get_by_label(i18n::START_TUNING).is_focused());
+    pad(&mut h, &[Button::B]);
+    assert_eq!(h.state().intents, [Intent::StartTuning, Intent::Show(Screen::Meter)]);
+}
+
+#[test]
+fn b_closes_an_open_list_before_it_leaves_the_screen() {
+    let mut s = state(49);
+    s.screen = Screen::Profile;
+    let mut h = window(s);
+    h.get_by_role_and_label(eframe::egui::accesskit::Role::ComboBox, i18n::KEYBOARD).click();
+    h.run();
+    assert!(eframe::egui::Popup::is_any_open(&h.ctx));
+    pad(&mut h, &[Button::B]);
+    assert!(!eframe::egui::Popup::is_any_open(&h.ctx) && h.state().intents.is_empty());
+    pad(&mut h, &[Button::B]);
+    assert_eq!(h.state().intents, [Intent::Show(Screen::Meter)]);
+}
+
+#[test]
+fn quick_presses_are_carried_out_one_by_one() {
+    let mut h = window(state(49));
+    h.state_mut().state.pad.extend([Button::Y, Button::B]);
+    h.run();
+    assert!(!h.state().state.sheet && h.state().state.pad.is_empty());
 }

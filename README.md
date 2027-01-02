@@ -99,6 +99,19 @@ Naukę zacznij od samouczka (klawisz `I`). Nie potrzebujesz pianina ani mikrofon
 | `D` | włącza i wyłącza sygnały dźwiękowe przy strojeniu |
 | pedał do przewracania stron | przy strojeniu: prawy potwierdza kliny, lewy powtarza sygnał |
 
+Na Windows apką steruje też pad Xbox, więc nie trzeba dotykać komputera ani do niego podchodzić. Połącz go w ustawieniach Bluetooth systemu Windows. Przed strojeniem apka pokazuje, czy go widzi.
+
+| Przycisk | Działanie |
+|---|---|
+| krzyżak | w lewo i w prawo: klawisz, w górę i w dół: oktawa; w formularzach: następne pole i zmiana liczby |
+| A | wybiera, a przy strojeniu potwierdza kliny |
+| B | wstecz |
+| X | przy strojeniu powtarza sygnał, w diagnozie cofa ostatni klawisz |
+| Y | ściąga, w diagnozie pomija klawisz, przy strojeniu strunę |
+| Menu | otwiera diagnozę, a po niej podsumowanie |
+
+Po STOP pad nie pozwala iść dalej: trzeba podejść, sprawdzić kołek i nacisnąć spację ([ADR 0011](docs/adr/0011-pad.md)). Z prawdziwym padem jeszcze tego nie sprawdzono.
+
 Liczbę klawiszy (88, 85, 76, 73, 61, 49 lub własny zakres) wybierasz na górnym pasku, a osobno dla każdego pianina w jego profilu. Kulka na pięciolinii pokazuje dźwięk, który słychać, także gdy to nie jest wybrany klawisz.
 
 Przycisk „Diagnoza” prowadzi przez 88 klawiszy i zapisuje każdy odczyt od razu, więc można przerwać i wrócić. Dane leżą w `%LOCALAPPDATA%\muzykant` (Windows) albo `~/.local/share/muzykant` (Linux); inny folder podasz przez `--db`. Ten sam folder czyta `muzykant-cli report --db`.

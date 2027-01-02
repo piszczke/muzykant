@@ -206,6 +206,13 @@ fn signals(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
         }
     });
     ui.label(text(i18n::PEDAL_HELP, theme::BODY, theme::MUTED));
+    ui.label(text(i18n::PAD_HELP, theme::BODY, theme::MUTED));
+    let (pad, color) = if state.pad_connected {
+        (i18n::PAD_CONNECTED, theme::IN_TUNE)
+    } else {
+        (i18n::PAD_MISSING, theme::MUTED)
+    };
+    ui.label(text(pad, theme::BODY, color));
 }
 
 /// Which keys to tune, shown on the keyboard. Returns how many strings that is.
