@@ -18,7 +18,7 @@ use muzykant_core::{
     diagnosis::{SPREAD_TOLERANCE_CENTS, Spread},
 };
 
-const HEADER: f32 = 52.0;
+const HEADER: f32 = 56.0;
 const SPECTRUM: f32 = 130.0;
 
 pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
@@ -29,6 +29,7 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     let area = full.shrink2(vec2(theme::MARGIN, 0.0));
     let header = Rect::from_min_size(area.min, vec2(area.width(), HEADER));
     child(ui, header, |ui| top_bar(ui, state, &mut intents));
+    progress(ui, header, state);
     let below = Rect::from_min_max(header.left_bottom(), area.max);
     match state.screen {
         Screen::Meter | Screen::Guide | Screen::Tune => {}
@@ -125,6 +126,23 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     };
     help::tutorial(ui, full, &places, state, &mut intents);
     intents
+}
+
+/// A thin line under the bar, as long as the part that is behind.
+fn progress(ui: &Ui, header: Rect, state: &State) {
+    let (left, all) = match (state.screen, &state.session, &state.work) {
+        (Screen::Guide, Some(s), _) => (s.left(), s.range().count()),
+        (Screen::Tune, _, Some(w)) => (w.left(), w.total()),
+        _ => return,
+    };
+    let part = 1.0 - left as f32 / all.max(1) as f32;
+    let top = header.bottom() - 3.0;
+    let line = Rect::from_min_max(pos2(header.left(), top), header.max);
+    let p = ui.painter();
+    p.rect_filled(line, 1.5, theme::LINE);
+    let behind = Rect::from_min_size(line.min, vec2(line.width() * part, line.height()));
+    p.rect_filled(behind, 1.5, theme::IN_FLIGHT);
+    widgets::describe(ui, line, "progress", &i18n::percent(part));
 }
 
 /// For someone who stands at the pins: the order on the whole screen, and the needle.
@@ -240,7 +258,7 @@ fn top_bar(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
         if let (Screen::Guide, Some(session)) = (state.screen, &state.session) {
             screens::guide_bar(ui, state, session, wide, intents);
         } else if let (Screen::Tune, Some(work)) = (state.screen, &state.work) {
-            screens::tuning_bar(ui, work, intents);
+            screens::tuning_bar(ui, state, work, wide, intents);
         } else if ui.button(i18n::DIAGNOSIS).clicked() {
             intents.push(Intent::Show(Screen::Profile));
         }

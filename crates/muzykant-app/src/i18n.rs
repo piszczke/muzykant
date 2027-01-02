@@ -142,6 +142,18 @@ pub fn progress(done: usize, skipped: usize, all: usize) -> String {
     }
 }
 
+/// An estimate, so it does not pretend to know the minute.
+pub fn time_left(s: f64, in_full: bool) -> String {
+    let min = ((s / 60.0).ceil() as u64).max(1);
+    let min = if min > 10 { min.div_ceil(5) * 5 } else { min };
+    let time = match (min / 60, min % 60) {
+        (0, min) => format!("{min} min"),
+        (h, 0) => format!("{h} h"),
+        (h, min) => format!("{h} h {min} min"),
+    };
+    if in_full { format!("zostało ok. {time}") } else { format!("ok. {time}") }
+}
+
 pub fn saved(key: KeyIndex, cents: f64) -> String {
     format!("Zapisane: {} {} c", key_name(key), signed(cents, 1))
 }

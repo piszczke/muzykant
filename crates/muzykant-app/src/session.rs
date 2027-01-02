@@ -63,6 +63,11 @@ impl Session {
         self.count(Mark::Skipped)
     }
 
+    /// How many keys wait for their turn.
+    pub fn left(&self) -> usize {
+        self.count(Mark::Open)
+    }
+
     fn count(&self, mark: Mark) -> usize {
         self.range().keys().filter(|k| self.marks[k.slot()] == mark).count()
     }

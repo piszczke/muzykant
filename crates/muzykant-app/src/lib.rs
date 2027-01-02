@@ -8,6 +8,7 @@ pub mod i18n;
 pub mod input;
 pub mod keeper;
 pub mod microphone;
+pub mod pace;
 pub mod pad;
 pub mod screens;
 pub mod session;

@@ -358,6 +358,11 @@ impl Work {
         self.marks.iter().filter(|m| matches!(m, Mark::Done(_))).count()
     }
 
+    /// How many strings wait for their turn.
+    pub fn left(&self) -> usize {
+        self.marks.iter().filter(|m| **m == Mark::Open).count()
+    }
+
     pub fn total(&self) -> usize {
         self.tasks.len()
     }
