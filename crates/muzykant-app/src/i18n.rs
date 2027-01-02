@@ -230,10 +230,14 @@ pub fn job(keys: usize, strings: usize) -> String {
 }
 
 pub const SOUNDS: &str = "Sygnały dźwiękowe";
-pub const SIGNALS_TITLE: &str = "Sygnały i pedał";
+pub const SIGNALS_TITLE: &str = "Sygnały, pedał i pad";
 pub const SIGNALS_ON: &str = "Dźwięki przy strojeniu (klawisz D)";
 pub const SIGNALS_HELP: &str = "Po każdym uderzeniu usłyszysz, co dalej, bez patrzenia na ekran. Uderzaj dopiero po sygnale: przez pół sekundy od niego apka nie słucha. Słuchawki lub głośnik na kablu, bo Bluetooth się spóźnia. Kliknij, żeby posłuchać:";
 pub const PEDAL_HELP: &str = "Pedał do przewracania stron: prawy potwierdza kliny, lewy powtarza ostatni sygnał. Po STOP pedał nie działa: sprawdź kołek i naciśnij spację.";
+pub const PAD_HELP: &str = "Pad Xbox: A potwierdza kliny, X powtarza sygnał, Y pomija strunę. Po STOP działa tylko X: podejdź, sprawdź kołek i naciśnij spację.";
+pub const PAD_CONNECTED: &str = "Pad połączony.";
+pub const PAD_MISSING: &str =
+    "Nie widzę pada. Połączysz go w ustawieniach Bluetooth systemu Windows.";
 pub const NO_SPEAKER: &str = "Nie widzę głośnika ani słuchawek, więc sygnałów nie będzie.";
 
 pub fn speaker_failed(reason: &str) -> String {
@@ -369,7 +373,7 @@ pub const USE_TEST_PIANO: &str = "Włącz pianino próbne";
 pub const END_TUTORIAL: &str = "Zaczynam";
 pub const CLOSE: &str = "Zamknij (Esc)";
 pub const SHORTCUTS_TITLE: &str = "Skróty";
-pub const SHORTCUTS: [(&str, &str); 8] = [
+pub const SHORTCUTS: [(&str, &str); 10] = [
     ("Strzałki", "poprzedni i następny klawisz, poza strojeniem"),
     ("S", "ściąga o wybranym klawiszu"),
     ("I", "samouczek"),
@@ -378,6 +382,8 @@ pub const SHORTCUTS: [(&str, &str); 8] = [
     ("Spacja", "potwierdzenie klinów przy strojeniu"),
     ("D", "sygnały dźwiękowe przy strojeniu"),
     ("Pedał", "przy strojeniu: prawy potwierdza, lewy powtarza sygnał"),
+    ("Pad Xbox", "krzyżak: klawisz lub oktawa, Y: ściąga, Menu: diagnoza, B: wstecz"),
+    ("Pad przy strojeniu", "A: potwierdza, X: powtarza sygnał, Y: pomija strunę"),
 ];
 
 pub fn db(level: f64) -> String {

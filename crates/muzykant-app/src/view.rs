@@ -4,7 +4,7 @@ use crate::{
     help::{self, Places},
     i18n,
     input::Source,
-    screens, staff,
+    pad, screens, staff,
     state::{Intent, Screen, State},
     theme, widgets,
 };
@@ -24,6 +24,7 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     let mut intents = Vec::new();
     let full = ui.max_rect();
     ui.painter().rect_filled(full, 0.0, theme::BACKGROUND);
+    pad::act(ui, state, &mut intents);
     let area = full.shrink2(vec2(theme::MARGIN, 0.0));
     let header = Rect::from_min_size(area.min, vec2(area.width(), HEADER));
     child(ui, header, |ui| top_bar(ui, state, &mut intents));
@@ -135,9 +136,11 @@ pub(crate) fn keyboard_picker(ui: &mut Ui, id: &str, keys: &mut KeyRange) -> egu
                 [(&mut first, i18n::KEYBOARD_FIRST), (&mut last, i18n::KEYBOARD_LAST)]
             {
                 ui.horizontal(|ui| {
-                    ui.add(DragValue::new(value).range(1..=KeyIndex::LAST.get()).speed(0.1));
+                    let range = 1..=KeyIndex::LAST.get();
+                    let field = ui.add(DragValue::new(value).range(range).speed(0.1));
                     let name = i18n::from_key(what, *value);
-                    ui.label(text(name, theme::BODY, theme::TEXT));
+                    let label = ui.label(text(name, theme::BODY, theme::TEXT));
+                    field.labelled_by(label.id);
                 });
             }
             // Half-typed ranges that make no sense are not taken.
@@ -405,6 +408,24 @@ const PEDAL_NEXT: [egui::Key; 3] =
     [egui::Key::PageDown, egui::Key::ArrowRight, egui::Key::ArrowDown];
 const PEDAL_BACK: [egui::Key; 3] = [egui::Key::PageUp, egui::Key::ArrowLeft, egui::Key::ArrowUp];
 
+/// Confirms what the card waits for. After a stop the pin has to be looked at, so a foot or
+/// a pad is not enough (ADR 0009, 0011): only someone `at_the_screen` can go on.
+pub(crate) fn go_on(state: &State, at_the_screen: bool, intents: &mut Vec<Intent>) {
+    let Some(w) = state.tuned() else { return };
+    if w.order().is_none() || w.is_stopped() && at_the_screen {
+        intents.push(Intent::Confirm);
+    } else if w.failed().is_some() {
+        intents.push(Intent::RedoKey);
+    }
+}
+
+/// One thing at a time, the topmost first.
+pub(crate) fn close_topmost(state: &mut State) {
+    if state.tutorial.take().is_none() {
+        state.sheet = false;
+    }
+}
+
 fn tuning_keys(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
     if struck(ui, &[egui::Key::D]) {
         toggle_sounds(state, intents);
@@ -413,12 +434,8 @@ fn tuning_keys(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
         intents.push(Intent::RepeatSignal);
     }
     let (space, pedal) = (struck(ui, &[egui::Key::Space]), struck(ui, &PEDAL_NEXT));
-    let Some(w) = state.tuned() else { return };
-    // After a stop the pin has to be looked at, so a foot is not enough (ADR 0009).
-    if w.order().is_none() && (space || pedal) || w.is_stopped() && space {
-        intents.push(Intent::Confirm);
-    } else if w.failed().is_some() && (space || pedal) {
-        intents.push(Intent::RedoKey);
+    if space || pedal {
+        go_on(state, space, intents);
     }
 }
 
@@ -431,10 +448,7 @@ fn keys_pressed(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
         state.tutorial = if state.tutorial.is_some() { None } else { Some(0) };
     }
     if pressed(egui::Key::Escape) {
-        // One thing at a time, the topmost first.
-        if state.tutorial.take().is_none() {
-            state.sheet = false;
-        }
+        close_topmost(state);
     }
     if state.tutorial.is_some() {
         return;

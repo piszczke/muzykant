@@ -7,6 +7,7 @@ pub mod help;
 pub mod i18n;
 pub mod input;
 pub mod keeper;
+pub mod pad;
 pub mod screens;
 pub mod session;
 pub mod signal;
