@@ -230,8 +230,9 @@ pub fn job(keys: usize, strings: usize) -> String {
     format!("Klawisze: {keys}   Struny: {strings}")
 }
 
-pub const SOUNDS: &str = "Sygnały dźwiękowe";
-pub const FAR: &str = "Widok z daleka (W)";
+/// Under the icon and in full.
+pub const SOUNDS: (&str, &str) = ("Dźwięk", "Sygnały dźwiękowe");
+pub const FAR: (&str, &str) = ("Z daleka", "Widok z daleka");
 pub const SIGNALS_TITLE: &str = "Sygnały, pedał i pad";
 pub const SIGNALS_ON: &str = "Dźwięki przy strojeniu (klawisz D)";
 pub const SIGNALS_HELP: &str = "Po każdym uderzeniu usłyszysz, co dalej, bez patrzenia na ekran. Uderzaj dopiero po sygnale: przez pół sekundy od niego apka nie słucha. Słuchawki lub głośnik na kablu, bo Bluetooth się spóźnia. Kliknij, żeby posłuchać:";
@@ -267,7 +268,7 @@ pub const LOOSEN: &str = "Poluzuj";
 pub const STRIKE_ONLY: &str = "Uderz, nie kręć";
 pub const STRIKE_FIRMLY: &str = "Uderz mocno";
 pub const HOLD_HELP: &str = "Stroi. Puść klucz: sprawdzam, czy kołek trzyma.";
-pub const SKIP_CHECK: &str = "Pomiń sprawdzenie";
+pub const SKIP_CHECK: &str = "Pomiń test";
 pub const MUTES_OUT: &str = "Wyjmij kliny";
 pub const MUTES_ARE_OUT: &str = "Kliny wyjęte (spacja)";
 pub const WHOLE_HELP: &str = "Na koniec cały klawisz: wszystkie struny razem, jedno uderzenie.";
@@ -363,8 +364,8 @@ pub fn stop_reason(reason: StopReason) -> &'static str {
 
 pub const HEARD_NOTHING: &str = "cisza";
 pub const HEARD: &str = "Słychać teraz";
-pub const SHEET: &str = "Ściąga";
-pub const TUTORIAL: &str = "Samouczek";
+pub const SHEET: (&str, &str) = ("Ściąga", "Ściąga");
+pub const TUTORIAL: (&str, &str) = ("Samouczek", "Samouczek");
 pub const KEYBOARD: &str = "Klawiatura";
 pub const KEYBOARD_CUSTOM: &str = "Inna:";
 pub const KEYBOARD_FIRST: &str = "pierwszy klawisz";

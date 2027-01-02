@@ -17,7 +17,7 @@ pub fn show(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
         ui.label(text(i18n::MIC_HELP, theme::BODY, theme::MUTED));
         ui.add_space(theme::GAP);
         ui.horizontal(|ui| {
-            let picker = source_picker(ui, state, intents);
+            let picker = source_picker(ui, state, 190.0, intents);
             let label = ui.label(text(i18n::INPUT, theme::BODY, theme::TEXT));
             picker.labelled_by(label.id);
         });

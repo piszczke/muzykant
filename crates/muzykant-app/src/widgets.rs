@@ -197,6 +197,50 @@ pub fn pointer_readout(ui: &Ui, axis: &Axis, rect: Rect, levels: &[f32], top_db:
     tag(p, at + vec2(dx, -4.0), anchor, i18n::under_pointer(hz, key, f64::from(db)), theme::TEXT);
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Icon {
+    Sound,
+    Far,
+    Sheet,
+    Tutorial,
+}
+
+/// Drawn, because the font has no such signs.
+pub fn icon(p: &Painter, centre: Pos2, icon: Icon, color: Color32) {
+    let at = |x: f32, y: f32| centre + vec2(x, y);
+    let pen = Stroke::new(1.5, color);
+    let line = |points: Vec<Pos2>| {
+        p.add(Shape::line(points, pen));
+    };
+    match icon {
+        Icon::Sound => {
+            let body = [(-8.0, -2.5), (-5.0, -2.5), (-1.0, -6.0), (-1.0, 6.0), (-5.0, 2.5)];
+            let body = body.iter().chain(&[(-8.0, 2.5)]).map(|(x, y)| at(*x, *y)).collect();
+            p.add(Shape::closed_line(body, pen));
+            for r in [4.0, 8.0] {
+                let arc = (-4..=4).map(|i| (i as f32 * 0.2).sin_cos());
+                line(arc.map(|(sin, cos)| at(cos * r, sin * r)).collect());
+            }
+        }
+        Icon::Far => {
+            for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                line(vec![at(x * 3.5, y * 6.5), at(x * 8.5, y * 6.5), at(x * 8.5, y * 2.5)]);
+            }
+        }
+        Icon::Sheet => {
+            let page = Rect::from_center_size(centre, vec2(12.0, 15.0));
+            p.rect_stroke(page, 2.0, pen, StrokeKind::Middle);
+            for y in [-3.5, 0.0, 3.5] {
+                line(vec![at(-3.0, y), at(3.0, y)]);
+            }
+        }
+        Icon::Tutorial => {
+            p.circle_stroke(centre, 7.5, pen);
+            p.text(centre, Align2::CENTER_CENTER, "?", theme::font(theme::CAPTION), color);
+        }
+    }
+}
+
 pub fn is_black(key: KeyIndex) -> bool {
     matches!(key.midi() % 12, 1 | 3 | 6 | 8 | 10)
 }
