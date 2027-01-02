@@ -69,8 +69,8 @@ impl App {
             started: Instant::now(),
             frames: options.show_frame_time.then(FrameTimes::default),
         };
-        app.state.settings = settings;
         app.state.set_keyboard(settings.keyboard);
+        app.state.settings = settings;
         app.state.microphones = input::microphones();
         app.start(ctx, options.source);
         app
@@ -87,9 +87,11 @@ impl App {
             (self.state.mic.speaker, self.state.mic.fork) = (None, None);
         }
         self.state.source = source;
+        self.state.microphone = None;
         let state = &mut self.state;
         match input::open(&state.source, state.key, state.curve.a4_hz) {
             Ok((input, samples)) => {
+                state.microphone.clone_from(&input.microphone);
                 let ctx = ctx.clone();
                 let engine = Engine::start(
                     samples,
@@ -139,9 +141,9 @@ impl App {
             Intent::SetKeyboard(keyboard) => {
                 self.state.set_keyboard(keyboard);
                 self.state.settings.keyboard = keyboard;
-                self.keep(Command::SaveSettings(self.state.settings));
+                self.keep(Command::SaveSettings(self.state.settings.clone()));
             }
-            Intent::SaveSettings => self.keep(Command::SaveSettings(self.state.settings)),
+            Intent::SaveSettings => self.keep(Command::SaveSettings(self.state.settings.clone())),
             Intent::SetSounding(n) => self.state.set_sounding(n),
             Intent::SelectSource(source) => return self.start(ctx, source),
             Intent::CheckMicrophone(probe) => return self.check_microphone(ctx, probe),
@@ -436,7 +438,11 @@ impl App {
             }
             _ => None,
         };
+        let checked = matches!(event, Event::Checked(_));
         self.state.apply_event(event);
+        if checked && self.state.remember_microphone() {
+            self.keep(Command::SaveSettings(self.state.settings.clone()));
+        }
         let Some((measurement, audio)) = reading else { return };
         let Some(s) = &mut self.state.session else { return };
         if s.accept(&measurement) {

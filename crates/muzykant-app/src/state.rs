@@ -17,7 +17,7 @@ use muzykant_core::{
     diagnosis::Diagnosis,
     display::{COLUMNS, SpectrumRow, ZOOM_COLUMNS},
     job::Job,
-    mic::{ForkReport, SpeakerReport},
+    mic::{Fitness, ForkReport, SpeakerReport, fitness},
 };
 use muzykant_store::{NewPiano, Piano, Settings};
 
@@ -185,6 +185,8 @@ pub struct State {
     /// Why there are no signals.
     pub speaker_problem: Option<String>,
     pub mic: MicTest,
+    /// Name of the microphone that is being heard, also when it is the default one.
+    pub microphone: Option<String>,
     /// Presses of the pad that have not been carried out yet.
     pub pad: Vec<pad::Button>,
     pub pad_connected: bool,
@@ -267,6 +269,7 @@ impl State {
             notice: None,
             speaker_problem: None,
             mic: MicTest::default(),
+            microphone: None,
             pad: Vec::new(),
             pad_connected: false,
             dropouts: 0,
@@ -327,6 +330,24 @@ impl State {
     pub fn set_sounding(&mut self, sounding: u8) {
         self.sounding = sounding;
         self.forget_reading();
+    }
+
+    /// What an earlier test said about the microphone in use.
+    pub fn is_microphone_fit(&self) -> Option<bool> {
+        self.settings.is_microphone_fit(self.microphone.as_ref()?)
+    }
+
+    /// Keeps the outcome of a finished test. Returns whether there is anything to save.
+    pub fn remember_microphone(&mut self) -> bool {
+        let fit = match fitness(self.mic.speaker.as_ref(), self.mic.fork.as_ref()) {
+            Fitness::Good | Fitness::SpeakerInDoubt => true,
+            Fitness::Bad => false,
+            Fitness::NeedsSpeaker | Fitness::NeedsFork => return false,
+        };
+        if let Some(name) = &self.microphone {
+            self.settings.remember_microphone(name, fit);
+        }
+        self.microphone.is_some()
     }
 
     fn forget_reading(&mut self) {

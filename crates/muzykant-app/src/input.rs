@@ -92,6 +92,8 @@ pub fn lock(synth: &SharedSynth) -> std::sync::MutexGuard<'_, SynthControl> {
 
 /// A running input. Dropping it stops the sound.
 pub struct Input {
+    /// Name of the microphone, if this is one.
+    pub microphone: Option<String>,
     pub sample_rate: u32,
     pub dropouts: Arc<AtomicU64>,
     pub synth: Option<SharedSynth>,
@@ -234,7 +236,7 @@ fn play(
             }
         }
     });
-    (Input { sample_rate, dropouts, synth, stop, _stream: None }, consumer)
+    (Input { microphone: None, sample_rate, dropouts, synth, stop, _stream: None }, consumer)
 }
 
 fn open_device(device: &cpal::Device) -> Result<(Input, Consumer<f32>), String> {
@@ -255,7 +257,9 @@ fn open_device(device: &cpal::Device) -> Result<(Input, Consumer<f32>), String> 
     .map_err(failed)?;
     stream.play().map_err(failed)?;
     let stop = Arc::new(AtomicBool::new(false));
-    Ok((Input { sample_rate, dropouts, synth: None, stop, _stream: Some(stream) }, consumer))
+    let microphone = device.description().ok().map(|d| d.name().to_owned());
+    let _stream = Some(stream);
+    Ok((Input { microphone, sample_rate, dropouts, synth: None, stop, _stream }, consumer))
 }
 
 fn build<T: SizedSample>(

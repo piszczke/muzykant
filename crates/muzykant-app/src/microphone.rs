@@ -32,6 +32,10 @@ pub fn show(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
             Fitness::NeedsSpeaker | Fitness::NeedsFork => theme::text(),
         };
         ui.label(text(i18n::mic_fitness(verdict), theme::VALUE, color));
+        let fresh = state.mic.speaker.is_some() || state.mic.fork.is_some();
+        if let (false, Some(fit)) = (fresh, state.is_microphone_fit()) {
+            ui.label(text(i18n::mic_last_time(fit), theme::BODY, theme::text()));
+        }
         ui.add_space(theme::GAP);
         ui.columns(2, |sides| {
             // Columns stretch their text and buttons; a plain vertical layout does not.
