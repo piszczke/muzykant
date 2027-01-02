@@ -298,20 +298,18 @@ fn checks(ui: &mut Ui, state: &mut State, any: bool, intents: &mut Vec<Intent>) 
 
 /// How much has been done, and below it how long the rest may take.
 fn done(ui: &mut Ui, state: &State, progress: String, left: usize, wide: bool) {
-    let time = state.pace.left_s(left);
-    ui.allocate_ui_with_layout(
-        vec2(0.0, 40.0),
-        egui::Layout::top_down(egui::Align::Min).with_main_align(egui::Align::Center),
-        |ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            let line = |s| egui::Label::new(s).extend();
-            ui.add(line(text(progress, theme::BODY, theme::text())));
-            if let Some(s) = time {
-                let time = i18n::time_left(s, wide);
-                ui.add(line(text(time, theme::SMALL, theme::muted())));
-            }
-        },
-    );
+    let progress = egui::Label::new(text(progress, theme::BODY, theme::text())).extend();
+    let Some(time) = state.pace.left_s(left) else {
+        ui.add(progress);
+        return;
+    };
+    let layout = egui::Layout::top_down(egui::Align::Min);
+    ui.allocate_ui_with_layout(vec2(0.0, 36.0), layout, |ui| {
+        ui.spacing_mut().item_spacing.y = 1.0;
+        ui.add(progress);
+        let time = i18n::time_left(time, wide);
+        ui.add(egui::Label::new(text(time, theme::SMALL, theme::muted())).extend());
+    });
 }
 
 pub fn tuning_bar(ui: &mut Ui, state: &State, work: &Work, wide: bool, intents: &mut Vec<Intent>) {
