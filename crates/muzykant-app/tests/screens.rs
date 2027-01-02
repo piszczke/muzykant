@@ -4,7 +4,7 @@
 use eframe::egui::{Key, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
 use muzykant_app::{
-    engine::{Event, ROWS_PER_S, Row, Task},
+    engine::{Event, Probe, ROWS_PER_S, Report, Row, Task},
     i18n,
     input::Source,
     pad::Button,
@@ -19,6 +19,7 @@ use muzykant_core::{
     diagnosis::{Diagnosis, diagnose},
     display::{SpectrumRows, Zoom},
     job::{Job, Scope},
+    mic::{Fault, Fitness, ForkReport, SpeakerReport},
     shift_cents,
 };
 use muzykant_store::Piano;
@@ -718,4 +719,74 @@ fn quick_presses_are_carried_out_one_by_one() {
     h.state_mut().state.pad.extend([Button::Y, Button::B]);
     h.run();
     assert!(!h.state().state.sheet && h.state().state.pad.is_empty());
+}
+
+fn microphone(speaker: Option<Vec<Fault>>, fork: Option<Vec<Fault>>) -> State {
+    let mut s = state(49);
+    s.screen = Screen::Microphone;
+    s.source = Source::DefaultMicrophone;
+    s.mic.speaker = speaker.map(|faults| SpeakerReport {
+        noise_db: -61.0,
+        scale_db: [None, Some(22.0), Some(38.0), Some(41.0), Some(40.0), Some(35.0), Some(27.0)],
+        step_db: Some(19.6),
+        long_db: Some(-14.2),
+        cents: Some(0.0),
+        faults,
+    });
+    s.mic.fork = fork.map(|faults| ForkReport {
+        hz: Some(440.25),
+        cents: Some(1.0),
+        fade_db_per_s: Some(3.2),
+        faults,
+    });
+    s
+}
+
+#[test]
+fn a_clean_fork_outweighs_the_speaker() {
+    let long = Fault::LongTone(-14.2);
+    let mut h = window(microphone(Some(vec![long]), Some(vec![])));
+    h.get_by_label(i18n::mic_fitness(Fitness::SpeakerInDoubt));
+    h.get_by_label(&i18n::mic_fault(long, false));
+    h.get_by_label(i18n::MIC_CLEAN);
+    h.snapshot("microphone");
+}
+
+#[test]
+fn a_bad_microphone_is_named_and_every_fault_has_words() {
+    let mut h = window(microphone(None, Some(vec![Fault::NotFading])));
+    h.get_by_label(i18n::mic_fitness(Fitness::Bad));
+    h.get_by_label(&i18n::mic_fault(Fault::NotFading, true));
+    h.snapshot("microphone_bad");
+}
+
+#[test]
+fn a_test_of_the_microphone_can_be_started_followed_and_given_up() {
+    let mut h = window(microphone(None, None));
+    h.get_by_label(i18n::MIC_SPEAKER_START).click();
+    h.run();
+    walk_to(&mut h, i18n::MIC_FORK_START);
+    pad(&mut h, &[Button::A]);
+    let (speaker, fork) = (Probe::Speaker, Probe::Fork(440.0));
+    let started = [speaker, fork].map(|p| Intent::CheckMicrophone(Some(p)));
+    assert_eq!(h.state().intents, started);
+
+    let s = &mut h.state_mut().state;
+    s.mic.running = Some((fork, 0.0));
+    s.apply_event(Event::Checking(0.4));
+    h.run();
+    h.snapshot("microphone_running");
+    h.get_by_label(i18n::MIC_SPEAKER_START).click();
+    h.run();
+    assert_eq!(h.state().intents.len(), 2, "one test at a time");
+    h.get_by_label(i18n::MIC_STOP).click();
+    h.run();
+    assert_eq!(h.state().intents[2..], [Intent::CheckMicrophone(None)]);
+
+    // The verdict on a test that was given up comes too late.
+    let s = &mut h.state_mut().state;
+    s.mic.running = None;
+    let report = microphone(None, Some(vec![])).mic.fork.unwrap();
+    s.apply_event(Event::Checked(Report::Fork(report)));
+    assert!(s.mic.fork.is_none());
 }

@@ -1,7 +1,7 @@
 //! What the window shows. Plain data, so tests can set any situation up without sound.
 
 use crate::{
-    engine::{Event, Row, Task},
+    engine::{Event, Probe, Report, Row, Task},
     i18n,
     input::Source,
     pad,
@@ -16,6 +16,7 @@ use muzykant_core::{
     diagnosis::Diagnosis,
     display::{COLUMNS, SpectrumRow, ZOOM_COLUMNS},
     job::Job,
+    mic::{ForkReport, SpeakerReport},
 };
 use muzykant_store::{NewPiano, Piano, Settings};
 
@@ -41,6 +42,25 @@ pub enum Screen {
     Checklist,
     /// The meter with an action card.
     Tune,
+    /// Tests of the microphone.
+    Microphone,
+}
+
+/// Tests of the chosen microphone.
+#[derive(Debug)]
+pub struct MicTest {
+    /// What is written on the fork.
+    pub fork_hz: f64,
+    /// Which test is on and how far it is, from 0 to 1.
+    pub running: Option<(Probe, f32)>,
+    pub speaker: Option<SpeakerReport>,
+    pub fork: Option<ForkReport>,
+}
+
+impl Default for MicTest {
+    fn default() -> Self {
+        Self { fork_hz: 440.0, running: None, speaker: None, fork: None }
+    }
 }
 
 /// Piano profile being edited.
@@ -160,6 +180,7 @@ pub struct State {
     pub notice: Option<String>,
     /// Why there are no signals.
     pub speaker_problem: Option<String>,
+    pub mic: MicTest,
     /// Presses of the pad that have not been carried out yet.
     pub pad: Vec<pad::Button>,
     pub pad_connected: bool,
@@ -191,6 +212,8 @@ pub enum Intent {
     EndTuning,
     /// Lets the user hear what a signal sounds like.
     Play(Cue),
+    /// `None` gives the test up.
+    CheckMicrophone(Option<Probe>),
     /// Plays the last signal once more.
     RepeatSignal,
     /// Only with the virtual piano.
@@ -235,6 +258,7 @@ impl State {
             strobe_phase: 0.0,
             notice: None,
             speaker_problem: None,
+            mic: MicTest::default(),
             pad: Vec::new(),
             pad_connected: false,
             dropouts: 0,
@@ -350,6 +374,20 @@ impl State {
                 }
             }
             Event::Settled { .. } => {}
+            Event::Checking(part) => {
+                if let Some((_, shown)) = &mut self.mic.running {
+                    *shown = part;
+                }
+            }
+            // A test that was given up may still have been judged.
+            Event::Checked(_) if self.mic.running.is_none() => {}
+            Event::Checked(report) => {
+                self.mic.running = None;
+                match report {
+                    Report::Speaker(r) => self.mic.speaker = Some(r),
+                    Report::Fork(r) => self.mic.fork = Some(r),
+                }
+            }
             Event::Faded | Event::End => {
                 self.listening = false;
                 self.fade();

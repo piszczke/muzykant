@@ -118,6 +118,18 @@ Przycisk „Diagnoza” prowadzi przez 88 klawiszy i zapisuje każdy odczyt od r
 
 Po diagnozie przycisk „Strojenie” pyta, co stroić: całe pianino, oktawę f–f¹ (dobra na pierwszy raz), najgorsze klawisze albo własny zakres. Możesz też pracować z taśmą filcową ([ADR 0008](docs/adr/0008-zakres-strojenia.md)). Potem apka prowadzi struna po strunie: ustaw kliny, uderz, naciągnij lub poluzuj, uderz znowu. Nastrojona struna przechodzi próbę: dwa mocne uderzenia bez dotykania klucza. Po ostatniej strunie wyjmujesz kliny, a apka sprawdza cały klawisz ([ADR 0007](docs/adr/0007-proba-trzymania.md)). Gdy struna nie reaguje albo idzie w złą stronę, apka każe przerwać. Po każdym uderzeniu słychać sygnał, co dalej, więc nie trzeba patrzeć na ekran ([ADR 0009](docs/adr/0009-sygnaly-i-pedal.md)). Na pianinie próbnym kołek obracasz przyciskiem „Próbne: obróć kołek”. **Progi bezpieczeństwa sprawdzono tylko w syntezie** ([ADR 0005](docs/adr/0005-straznik-i-limity.md)), więc nie strój jeszcze według nich prawdziwego pianina.
 
+#### Test mikrofonu
+
+„Diagnoza” → „Test mikrofonu” sprawdza, czy mikrofon nie poprawia dźwięku po swojemu: nie tłumi długich tonów, nie wyrównuje głośności i nie ucina pasma. Są dwa testy po 15 sekund: z głośnikiem komputera i z kamertonem. Ważniejszy jest kamerton, bo nie zależy od komputera ([ADR 0012](docs/adr/0012-test-mikrofonu.md)).
+
+To samo zrobisz na nagraniach:
+
+```bash
+cargo run --release -p muzykant-cli -- mic kamerton.wav --fork 440
+cargo run --release -p muzykant-cli -- mic-signal sygnal.wav       # do zagrania z telefonu
+cargo run --release -p muzykant-cli -- mic nagranie.wav --signal
+```
+
 Plik `.exe` dla Windows buduje się w WSL (potrzebny `mingw-w64`):
 
 ```bash

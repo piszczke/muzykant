@@ -3,6 +3,7 @@
 use muzykant_core::{
     KeyIndex, Measurement, Meter, MeterEvent, Rejection, Request, TargetCurve,
     display::{SpectrumRow, SpectrumRows, Zoom, ZoomRow},
+    mic::{self, ForkReport, SpeakerReport},
 };
 use rtrb::Consumer;
 use std::{
@@ -56,6 +57,42 @@ pub fn zoom_partial(key: KeyIndex) -> u32 {
     }
 }
 
+/// A test of the microphone.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Probe {
+    Speaker,
+    /// With the nominal frequency of the fork.
+    Fork(f64),
+}
+
+impl Probe {
+    fn record_s(self) -> f64 {
+        match self {
+            Self::Speaker => mic::SPEAKER_RECORD_S,
+            Self::Fork(_) => mic::FORK_RECORD_S,
+        }
+    }
+
+    fn judge(self, sound: &[f32], fs: f64) -> Report {
+        match self {
+            Self::Speaker => Report::Speaker(mic::check_speaker(sound, fs)),
+            Self::Fork(hz) => Report::Fork(mic::check_fork(sound, fs, hz)),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum Report {
+    Speaker(SpeakerReport),
+    Fork(ForkReport),
+}
+
+enum Command {
+    Measure(Task),
+    /// Nothing is measured until the test ends. `None` gives it up.
+    Check(Option<Probe>),
+}
+
 /// Pictures. Dropped when the GUI cannot keep up.
 #[derive(Debug)]
 pub enum Row {
@@ -75,12 +112,15 @@ pub enum Event {
         audio: Vec<f32>,
     },
     Faded,
+    /// How much of a test is recorded, from 0 to 1.
+    Checking(f32),
+    Checked(Report),
     /// The file has ended or the device is gone.
     End,
 }
 
 pub struct Engine {
-    tasks: Sender<Task>,
+    commands: Sender<Command>,
     pub rows: Receiver<Row>,
     pub events: Receiver<Event>,
 }
@@ -94,17 +134,21 @@ impl Engine {
         task: Task,
         wake: impl Fn() + Send + 'static,
     ) -> Self {
-        let (tasks, task_rx) = channel();
+        let (commands, orders) = channel();
         let (row_tx, rows) = sync_channel(64);
         let (event_tx, events) = channel();
         let worker = Worker::new(f64::from(sample_rate), a4_hz, task, row_tx, event_tx);
-        std::thread::spawn(move || worker.run(samples, &task_rx, &wake));
-        Self { tasks, rows, events }
+        std::thread::spawn(move || worker.run(samples, &orders, &wake));
+        Self { commands, rows, events }
     }
 
     pub fn set_task(&self, task: Task) {
         // Fails only after the input has ended, when there is nothing left to measure.
-        let _ = self.tasks.send(task);
+        let _ = self.commands.send(Command::Measure(task));
+    }
+
+    pub fn check(&self, probe: Option<Probe>) {
+        let _ = self.commands.send(Command::Check(probe));
     }
 }
 
@@ -117,6 +161,8 @@ struct Worker {
     /// Raw sound of the current strike with a short lead-in, for the archive.
     strike: Vec<f32>,
     in_strike: bool,
+    /// A test of the microphone and what it has recorded so far.
+    check: Option<(Probe, Vec<f32>)>,
     rows: SyncSender<Row>,
     events: Sender<Event>,
 }
@@ -133,18 +179,23 @@ impl Worker {
             zoom: Zoom::new(fs, task.zoom_hz, ZOOM_ROWS_PER_S),
             strike: Vec::new(),
             in_strike: false,
+            check: None,
             rows,
             events,
         }
     }
 
-    fn run(mut self, mut samples: Consumer<f32>, tasks: &Receiver<Task>, wake: &impl Fn()) {
+    fn run(mut self, mut samples: Consumer<f32>, commands: &Receiver<Command>, wake: &impl Fn()) {
         let hop = (self.fs / 100.0) as usize;
         let mut block = Vec::with_capacity(hop);
         loop {
             loop {
-                match tasks.try_recv() {
-                    Ok(task) => self.set_task(task),
+                match commands.try_recv() {
+                    Ok(Command::Measure(task)) => self.set_task(task),
+                    Ok(Command::Check(probe)) => {
+                        self.check = probe.map(|p| (p, Vec::new()));
+                        self.set_task(self.task);
+                    }
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => return,
                 }
@@ -181,6 +232,15 @@ impl Worker {
         let rows = &self.rows;
         self.spectrum.push(block, |r| drop(rows.try_send(Row::Spectrum(r))));
         self.zoom.push(block, |r| drop(rows.try_send(Row::Zoom(r))));
+        if let Some((probe, sound)) = &mut self.check {
+            sound.extend_from_slice(block);
+            let part = sound.len() as f64 / self.fs / probe.record_s();
+            let _ = self.events.send(Event::Checking(part.min(1.0) as f32));
+            if part >= 1.0 {
+                self.judge(true);
+            }
+            return;
+        }
         let mut found = Vec::new();
         self.meter.push(block, &mut found);
         for e in found {
@@ -212,7 +272,20 @@ impl Worker {
         let _ = self.events.send(out);
     }
 
+    /// On a thread of its own, unless the sound has ended and nothing waits.
+    fn judge(&mut self, aside: bool) {
+        let Some((probe, sound)) = self.check.take() else { return };
+        let (fs, events) = (self.fs, self.events.clone());
+        let judge = move || drop(events.send(Event::Checked(probe.judge(&sound, fs))));
+        if aside {
+            std::thread::spawn(judge);
+        } else {
+            judge();
+        }
+    }
+
     fn finish(&mut self) {
+        self.judge(false);
         let mut found = Vec::new();
         self.meter.flush(&mut found);
         for e in found {

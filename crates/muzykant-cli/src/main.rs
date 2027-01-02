@@ -1,5 +1,6 @@
 mod analyze;
 mod bench;
+mod mic;
 mod runs;
 mod set;
 
@@ -23,6 +24,10 @@ enum Command {
     Report(runs::RunArgs),
     /// Mierzy zapisane nagrania runu obecnym algorytmem i porównuje; nic nie zmienia.
     Replay(runs::RunArgs),
+    /// Sprawdza, czy mikrofon nie poprawia dźwięku, na nagraniu kamertonu. Wynik w JSON.
+    Mic(mic::Args),
+    /// Zapisuje sygnał testowy, który można zagrać z telefonu.
+    MicSignal(mic::SignalArgs),
     /// Sprawdza dokładność i czas pomiaru na dźwiękach syntetycznych.
     Bench,
 }
@@ -37,6 +42,8 @@ fn main() -> anyhow::Result<()> {
         }
         Command::Report(args) => runs::report(&args),
         Command::Replay(args) => runs::replay(&args),
+        Command::Mic(args) => mic::run(&args),
+        Command::MicSignal(args) => mic::write_signal(&args),
         Command::Bench => {
             bench::run();
             Ok(())

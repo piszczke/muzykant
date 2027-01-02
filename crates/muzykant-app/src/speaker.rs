@@ -44,6 +44,8 @@ pub struct Speaker {
     /// Opening a device takes time, so a failure is not repeated with every signal.
     problem: Option<String>,
     muted: bool,
+    /// The long sound of a test; dropping it ends the sound.
+    test: Option<Output>,
 }
 
 impl Speaker {
@@ -69,9 +71,30 @@ impl Speaker {
             self.output = None;
         }
         if self.output.is_none() {
-            self.output = Some(open().inspect_err(|e| self.problem = Some(e.clone()))?);
+            self.output =
+                Some(open(SIGNAL_ROOM_S).inspect_err(|e| self.problem = Some(e.clone()))?);
         }
         Ok(self.output.as_mut())
+    }
+
+    /// Plays a long sound, rendered for the sampling rate of the device.
+    pub fn play_test(&mut self, render: impl FnOnce(f64) -> Vec<f32>) -> Result<(), String> {
+        if self.muted {
+            return Err(i18n::SPEAKER_MUTED.into());
+        }
+        self.test = None;
+        let mut output = open(TEST_ROOM_S)?;
+        for x in render(f64::from(output.sample_rate)) {
+            if output.ring.push(x).is_err() {
+                break;
+            }
+        }
+        self.test = Some(output);
+        Ok(())
+    }
+
+    pub fn stop_test(&mut self) {
+        self.test = None;
     }
 
     /// Queues the signal and says when its last tone will begin. The error is a sentence for
@@ -89,12 +112,16 @@ impl Speaker {
     }
 }
 
-fn open() -> Result<Output, String> {
+/// How much sound can wait for the device.
+const SIGNAL_ROOM_S: usize = 2;
+const TEST_ROOM_S: usize = 15;
+
+fn open(room_s: usize) -> Result<Output, String> {
     let failed = |e: cpal::Error| i18n::speaker_failed(&e.to_string());
     let device = cpal::default_host().default_output_device().ok_or(i18n::NO_SPEAKER)?;
     let config = device.default_output_config().map_err(failed)?;
     let sample_rate = config.sample_rate();
-    let (ring, consumer) = RingBuffer::new(2 * sample_rate as usize);
+    let (ring, consumer) = RingBuffer::new(room_s * sample_rate as usize);
     let broken = Arc::new(AtomicBool::new(false));
     let drain = Drain::new(consumer);
     let stream = match config.sample_format() {
