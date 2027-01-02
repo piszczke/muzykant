@@ -35,6 +35,7 @@ Analiza jest w `muzykant-core::mic`. Wyniki testu nie trafiają do bazy, a pomia
 - Blokada strojenia po złym wyniku: progów nie sprawdzono na prawdziwych mikrofonach.
 
 ## Skutki
-- Każdy mikrofon trzeba sprawdzić osobno. Zmiana wejścia kasuje wyniki.
+- Każdy mikrofon trzeba sprawdzić osobno. Zmiana wejścia kasuje wyniki z ekranu, ale ocenę (dobry, zły) apka pamięta pod nazwą mikrofonu w `settings.json` i przypomina ją przed diagnozą.
+- Zmiana „ulepszeń audio” w Windows nie zmienia nazwy mikrofonu, więc stara ocena może się wtedy nie zgadzać. Po takiej zmianie test trzeba powtórzyć.
 - Telefon może zastąpić głośnik: `muzykant-cli mic-signal` zapisuje sygnał, a `mic --signal` ocenia nagranie.
 - Do sprawdzenia na sprzęcie: progi, głośność sygnału, kamerton na blacie.

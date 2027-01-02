@@ -73,6 +73,7 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
         if let Some(notice) = &state.notice {
             ui.label(text(notice, theme::BODY, theme::high()));
         }
+        microphone_known(ui, state);
         ui.horizontal(|ui| {
             if ui.add_enabled(state.form.is_complete(), egui::Button::new(i18n::BEGIN)).clicked() {
                 intents.push(Intent::Begin);
@@ -85,6 +86,17 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
             }
         });
     });
+}
+
+/// Advice only: the limits of the test have not met enough microphones to forbid anything.
+fn microphone_known(ui: &mut Ui, state: &State) {
+    let Some(name) = &state.microphone else { return };
+    let (line, color) = match state.is_microphone_fit() {
+        Some(true) => (i18n::mic_known_good(name), theme::muted()),
+        Some(false) => (i18n::mic_known_bad(name), theme::high()),
+        None => (i18n::mic_unknown(name), theme::high()),
+    };
+    ui.label(text(line, theme::BODY, color));
 }
 
 fn number(ui: &mut Ui, label: &str, value: DragValue<'_>) {

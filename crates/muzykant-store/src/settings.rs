@@ -6,7 +6,7 @@ use std::{io, path::Path};
 
 const FILE: &str = "settings.json";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     /// Keyboard shown before a piano is chosen.
@@ -19,7 +19,19 @@ pub struct Settings {
     pub far: bool,
     /// For daylight.
     pub light: bool,
+    /// Tested microphones, the latest last.
+    pub microphones: Vec<Tested>,
 }
+
+/// Outcome of the test of one microphone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tested {
+    pub name: String,
+    pub fit: bool,
+}
+
+/// Nobody owns more, and the file must not grow for ever.
+const MICROPHONES: usize = 20;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -29,11 +41,24 @@ impl Default for Settings {
             sounds: true,
             far: false,
             light: false,
+            microphones: Vec::new(),
         }
     }
 }
 
 impl Settings {
+    pub fn remember_microphone(&mut self, name: &str, fit: bool) {
+        self.microphones.retain(|m| m.name != name);
+        self.microphones.push(Tested { name: name.into(), fit });
+        let extra = self.microphones.len().saturating_sub(MICROPHONES);
+        self.microphones.drain(..extra);
+    }
+
+    /// `None` when it has never been tested.
+    pub fn is_microphone_fit(&self, name: &str) -> Option<bool> {
+        self.microphones.iter().find(|m| m.name == name).map(|m| m.fit)
+    }
+
     /// Missing or damaged settings are not worth stopping for.
     pub fn load(folder: &Path) -> Self {
         let text = std::fs::read_to_string(folder.join(FILE)).unwrap_or_default();
@@ -63,6 +88,7 @@ mod tests {
             sounds: false,
             far: true,
             light: true,
+            microphones: vec![Tested { name: "a".into(), fit: true }],
         };
         s.save(dir.path()).unwrap();
         assert_eq!(Settings::load(dir.path()), s);
@@ -72,6 +98,18 @@ mod tests {
         assert!(old.keyboard != KeyRange::default() && !old.staff_hidden && old.sounds);
         std::fs::write(dir.path().join(FILE), r#"{"keyboard":[40,41]}"#).unwrap();
         assert_eq!(Settings::load(dir.path()), Settings::default());
+    }
+
+    #[test]
+    fn the_last_test_of_a_microphone_counts_and_old_ones_are_forgotten() {
+        let mut s = Settings::default();
+        s.remember_microphone("a", true);
+        s.remember_microphone("a", false);
+        assert_eq!((s.is_microphone_fit("a"), s.is_microphone_fit("b")), (Some(false), None));
+        for i in 0..MICROPHONES {
+            s.remember_microphone(&i.to_string(), true);
+        }
+        assert_eq!((s.microphones.len(), s.is_microphone_fit("a")), (MICROPHONES, None));
     }
 
     #[test]

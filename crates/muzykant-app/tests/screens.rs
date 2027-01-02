@@ -956,3 +956,32 @@ fn forms_follow_the_light_theme() {
     s.screen = Screen::Summary;
     in_daylight(s, "light_summary");
 }
+
+#[test]
+fn an_untested_microphone_is_mentioned_before_the_diagnosis() {
+    let mut s = microphone(None, Some(Vec::new()));
+    assert!(!s.remember_microphone(), "one test is not enough, and nobody knows which one it is");
+    s.screen = Screen::Profile;
+    s.form = Form::edit(&piano());
+    s.microphone = Some("USB".into());
+    let mut h = window(s);
+    h.get_by_label(&i18n::mic_unknown("USB"));
+    h.snapshot("profile_microphone");
+
+    let state = &mut h.state_mut().state;
+    let tested = microphone(Some(Vec::new()), Some(Vec::new()));
+    (state.mic.speaker, state.mic.fork) = (tested.mic.speaker, tested.mic.fork);
+    assert!(state.remember_microphone());
+    h.run();
+    h.get_by_label(&i18n::mic_known_good("USB"));
+    // Another one plugged in, then the first again, without a new test.
+    h.state_mut().state.microphone = Some("Laptop".into());
+    h.run();
+    h.get_by_label(&i18n::mic_unknown("Laptop"));
+    let state = &mut h.state_mut().state;
+    state.microphone = Some("USB".into());
+    (state.mic.speaker, state.mic.fork) = (None, None);
+    state.screen = Screen::Microphone;
+    h.run();
+    h.get_by_label(i18n::mic_last_time(true));
+}

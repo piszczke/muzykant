@@ -620,6 +620,28 @@ pub const SPEAKER_MUTED: &str =
     "Apka działa z opcją --silent, więc nie użyje głośnika. Zrób test z kamertonem.";
 pub const MIC_FIX: &str = "Gdy mikrofon poprawia dźwięk, wejdź w Ustawienia Windows, System, Dźwięk, Twój mikrofon i wyłącz „Ulepszenia audio”. Sprawdź też program producenta (np. Dolby, Realtek, Nahimic) i efekty w szybkich ustawieniach: skupienie na głosie. W słuchawkach z mikrofonem redukcji często nie da się wyłączyć. Wtedy weź inny mikrofon.";
 
+pub fn mic_unknown(name: &str) -> String {
+    format!(
+        "Mikrofon „{name}” nie był jeszcze sprawdzony. Zrób test, zanim zaczniesz: trwa pół minuty."
+    )
+}
+
+pub fn mic_known_bad(name: &str) -> String {
+    format!("Mikrofon „{name}” wypadł w teście źle. Odczyty mogą być błędne.")
+}
+
+pub fn mic_known_good(name: &str) -> String {
+    format!("Mikrofon „{name}” przeszedł test.")
+}
+
+pub fn mic_last_time(fit: bool) -> &'static str {
+    if fit {
+        "Poprzedni test tego mikrofonu wypadł dobrze."
+    } else {
+        "Poprzedni test tego mikrofonu wypadł źle."
+    }
+}
+
 pub fn mic_fitness(fitness: Fitness) -> &'static str {
     match fitness {
         Fitness::Good => "Mikrofon nadaje się do strojenia.",
