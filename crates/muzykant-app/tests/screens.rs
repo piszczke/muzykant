@@ -15,7 +15,7 @@ use muzykant_app::{
     work::Work,
 };
 use muzykant_core::{
-    KeyIndex, Measurement, Meter, MeterEvent, Request, TargetCurve,
+    KeyIndex, Measurement, Meter, MeterEvent, Request, StringIndex, TargetCurve,
     diagnosis::{Diagnosis, diagnose},
     display::{SpectrumRows, Zoom},
     job::{Job, Scope},
@@ -984,4 +984,48 @@ fn an_untested_microphone_is_mentioned_before_the_diagnosis() {
     state.screen = Screen::Microphone;
     h.run();
     h.get_by_label(i18n::mic_last_time(true));
+}
+
+#[test]
+fn the_end_of_tuning_shows_what_has_changed() {
+    let mut s = tuning(&[]);
+    s.summary = Some(diagnosis());
+    assert!(s.close_work().is_some());
+    assert_eq!(s.screen, Screen::Meter, "nothing was tuned");
+
+    let (piano, d) = (piano(), diagnosis());
+    let done: Vec<_> = (33..=45)
+        .filter_map(KeyIndex::new)
+        .flat_map(|key| (1..=3).filter_map(move |n| Some((key, StringIndex::new(n)?))))
+        .map(|(key, n)| {
+            let cents = 0.8 * f64::from(key.get()).sin();
+            (key, n, shift_cents(d.curve.f1_hz(key), cents))
+        })
+        .collect();
+    s.work = Some(Work::new(piano, 1, d.curve.clone(), Job::default(), &d.keys, &done));
+    s.close_work().unwrap();
+    assert_eq!(s.screen, Screen::Outcome);
+    let mut h = window(s);
+    h.hover_at(eframe::egui::pos2(560.0, 250.0));
+    h.run();
+    h.snapshot("outcome");
+    h.set_size(vec2(900.0, 640.0));
+    h.run();
+    h.get_by_label(i18n::MEASURE_AGAIN).click();
+    h.run();
+    assert_eq!(h.state().intents, [Intent::Show(Screen::Profile)]);
+}
+
+#[test]
+fn the_summary_fits_a_small_window() {
+    let mut s = state(49);
+    s.screen = Screen::Summary;
+    s.summary = Some(diagnosis());
+    let mut h = window(s);
+    h.set_size(vec2(900.0, 640.0));
+    h.run();
+    h.snapshot("summary_small");
+    h.get_by_label(i18n::TUNING).click();
+    h.run();
+    assert_eq!(h.state().intents, [Intent::PrepareTuning]);
 }

@@ -226,11 +226,9 @@ impl App {
                 self.follow_work();
             }
             Intent::EndTuning => {
-                if let Some(w) = self.state.work.take() {
+                if let Some(w) = self.state.close_work() {
                     self.keep(Command::EndTuning { run: w.run });
                 }
-                self.state.screen = Screen::Meter;
-                self.state.select_key(self.state.key);
             }
             Intent::Play(cue) => {
                 self.state.speaker_problem = None;

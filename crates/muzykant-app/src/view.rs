@@ -51,6 +51,10 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
             child(ui, below, |ui| screens::checklist(ui, state, &mut intents));
             return intents;
         }
+        Screen::Outcome => {
+            child(ui, below, |ui| screens::outcome(ui, state, &mut intents));
+            return intents;
+        }
         Screen::Microphone => {
             child(ui, below, |ui| microphone::show(ui, state, &mut intents));
             return intents;

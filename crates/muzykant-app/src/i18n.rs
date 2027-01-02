@@ -154,6 +154,29 @@ pub fn time_left(s: f64, in_full: bool) -> String {
     if in_full { format!("zostało ok. {time}") } else { format!("ok. {time}") }
 }
 
+pub const OUTCOME_TITLE: &str = "Po strojeniu";
+pub const BEFORE: &str = "przed";
+pub const AFTER: &str = "po";
+pub const MEASURE_AGAIN: &str = "Zmierz od nowa";
+pub const OUTCOME_HELP: &str = "Zmierz całość jeszcze raz po godzinie i następnego dnia. Dopiero wtedy widać, czy kołki trzymają.";
+
+pub fn outcome(keys: usize, before: f32, after: f32) -> String {
+    let (before, after) = (percent(before), percent(after));
+    format!("Nastrojone klawisze: {keys}. W tolerancji przed strojeniem: {before}, po: {after}.")
+}
+
+pub fn cents_mark(cents: f64) -> String {
+    format!("{} c", signed(cents, 0))
+}
+
+pub fn offset_under_pointer(key: KeyIndex, now: Option<f64>, before: Option<f64>) -> String {
+    let value = |c: Option<f64>| c.map_or("brak odczytu".into(), |c| format!("{} c", signed(c, 1)));
+    match before {
+        Some(_) => format!("{}: {}, przedtem {}", key_name(key), value(now), value(before)),
+        None => format!("{}: {}", key_name(key), value(now)),
+    }
+}
+
 pub fn saved(key: KeyIndex, cents: f64) -> String {
     format!("Zapisane: {} {} c", key_name(key), signed(cents, 1))
 }

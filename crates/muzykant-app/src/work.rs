@@ -354,6 +354,23 @@ impl Work {
         }
     }
 
+    /// Mean offset from the curve of every key whose strings are all done.
+    pub fn results(&self) -> [Option<f64>; KeyIndex::COUNT] {
+        let mut out = [None; KeyIndex::COUNT];
+        for key in KeyIndex::all() {
+            let of_key = self.tasks.iter().zip(&self.marks).filter(|(t, _)| t.key == key);
+            let cents: Option<Vec<f64>> = of_key
+                .map(|(_, m)| match m {
+                    Mark::Done(hz) => Some(self.curve.offset_cents(key, *hz)),
+                    _ => None,
+                })
+                .collect();
+            out[key.slot()] =
+                cents.filter(|c| !c.is_empty()).map(|c| c.iter().sum::<f64>() / c.len() as f64);
+        }
+        out
+    }
+
     pub fn done(&self) -> usize {
         self.marks.iter().filter(|m| matches!(m, Mark::Done(_))).count()
     }
@@ -406,6 +423,22 @@ mod tests {
         w.go_to(KeyIndex::new(44).unwrap());
         assert_eq!(at(&w), (44, 1));
         assert!((w.target_hz() - shift_cents(w.curve.f1_hz(w.key().unwrap()), 0.6)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn only_finished_keys_have_a_result() {
+        let mut w = octave_on_strip();
+        let (half, all) = (KeyIndex::new(40).unwrap(), KeyIndex::new(41).unwrap());
+        for i in 0..w.tasks.len() {
+            let t = w.tasks[i];
+            if t.key == all || t.key == half && t.string.get() < 3 {
+                let cents = if t.string.get() == 1 { 0.9 } else { 0.0 };
+                w.marks[i] = Mark::Done(shift_cents(w.curve.f1_hz(t.key), cents));
+            }
+        }
+        let r = w.results();
+        assert!((r[all.slot()].unwrap() - 0.3).abs() < 1e-9);
+        assert_eq!(r.iter().flatten().count(), 1);
     }
 
     #[test]
