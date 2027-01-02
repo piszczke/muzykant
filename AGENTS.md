@@ -118,14 +118,13 @@ Closes: #31
 - **Niezgodna** jest zmiana, po której starsza wersja nie otworzy bazy lub profilu instrumentu, albo inaczej działa flaga CLI lub format eksportu. API między crate'ami się nie liczy.
 - **Zmiana wyników pomiaru** na tych samych danych to `fix` lub `feat`, nigdy `refactor` ani `perf`. Wymaga stopki `DSP-Version: <nowy numer>` i p95 przed i po w treści.
 - **PR scalamy przez squash**: tytuł PR ma format nagłówka, opis PR niesie treść i stopki.
-- **Jedna wersja** na cały workspace, w `Cargo.toml`, tagi `vX.Y.Z`. Liczy ją `tools/version.py`, a tag i wydanie tworzy tylko właściciel workflowem `Release` (ADR 0006). `v1.0.0` dopiero, gdy faza 5 (pierwsze strojenie) przejdzie na prawdziwym pianinie.
+- **Jedna wersja** na cały workspace, w `Cargo.toml`, tagi `vX.Y.Z`. Liczy ją `tools/version.py`. Scalenie do `main` z `feat` lub zmianą niezgodną samo wypuszcza wydanie: workflow `Release` wpisuje numer, robi tag i publikuje (ADR 0013). Nie zmieniaj numeru ręcznie. Same poprawki czekają na następne wydanie albo na ręczne uruchomienie `Release`. `v1.0.0` dopiero, gdy faza 5 (pierwsze strojenie) przejdzie na prawdziwym pianinie.
 - Typ, zakres i składnię sprawdza `cog` (cocogitto, konfiguracja w `cog.toml`): hook `commit-msg` lokalnie, `cog verify` na tytule PR w CI. Długość, język i stopkę `DSP-Version` sprawdza autor.
 
 ```bash
 cog install-hook --all          # raz po sklonowaniu
 python3 tools/version.py next   # jaka będzie następna wersja
 python3 tools/version.py notes  # opis następnego wydania
-python3 tools/version.py bump   # wpisuje ją do Cargo.toml, na osobnej gałęzi
 ```
 
 Repo używa formatu obiektów SHA-256, a `cog` 7.0 go nie obsługuje. Dlatego `cog install-hook`, `cog check` i `cog bump` kończą się błędem, a działa tylko `cog verify`. Hook zakładamy ręcznie:
@@ -144,4 +143,4 @@ Kod i nazwy po angielsku. Dokumentacja i UI po polsku; teksty UI w jednym pliku 
 - zmiana schematu bazy bez migracji
 - aktualizacja `egui` lub `wgpu` przy okazji innego zadania
 - dodawanie nagrań WAV do repo (najpierw rozmiar i miejsce)
-- tagi, wydania (workflow `Release`) i przepisywanie historii `main`
+- tagi, ręczne uruchomienie `Release` i przepisywanie historii `main`

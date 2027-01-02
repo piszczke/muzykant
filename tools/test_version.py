@@ -1,6 +1,6 @@
 import unittest
 
-from version import bumped, notes, parse
+from version import CARGO_VERSION, LOCK_VERSION, ROOT, bumped, is_feature, notes, parse
 
 
 def commits(*messages):
@@ -23,6 +23,21 @@ class Version(unittest.TestCase):
         ]:
             with self.subTest(messages=messages):
                 self.assertEqual(bumped(version, commits(*messages)), expected)
+
+    def test_only_something_new_is_released_without_asking(self):
+        for messages, expected in [
+            (["feat(app): x", "ci: y"], True),
+            (["fix!: x"], True),
+            (["fix: x", "perf: y", "docs: z"], False),
+            ([], False),
+        ]:
+            with self.subTest(messages=messages):
+                self.assertEqual(is_feature(commits(*messages)), expected)
+
+    def test_every_crate_of_the_workspace_gets_the_number(self):
+        crates = len(list((ROOT / "crates").glob("*/Cargo.toml")))
+        self.assertEqual(len(LOCK_VERSION.findall((ROOT / "Cargo.lock").read_text())), crates)
+        self.assertEqual(len(CARGO_VERSION.findall((ROOT / "Cargo.toml").read_text())), 1)
 
     def test_messages_outside_the_convention_do_not_count(self):
         self.assertEqual(commits("initial commit", "Merge pull request #1 from x"), [])
