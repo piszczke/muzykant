@@ -2,7 +2,6 @@
 
 use crate::{
     i18n,
-    input::Source,
     session::Session,
     signal::Cue,
     state::{Form, Intent, Screen, State},
@@ -56,7 +55,7 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
         number(ui, i18n::PIANO_A4, a4);
         ui.add_space(theme::GAP);
         ui.horizontal(|ui| {
-            let picker = keyboard_picker(ui, "profile keyboard", &mut form.keys);
+            let picker = keyboard_picker(ui, "profile keyboard", 190.0, &mut form.keys);
             let label = ui.label(text(i18n::KEYBOARD, theme::BODY, theme::TEXT));
             picker.labelled_by(label.id);
         });
@@ -96,7 +95,13 @@ fn number(ui: &mut Ui, label: &str, value: DragValue<'_>) {
     });
 }
 
-pub fn guide_bar(ui: &mut Ui, state: &State, session: &Session, intents: &mut Vec<Intent>) {
+pub fn guide_bar(
+    ui: &mut Ui,
+    state: &State,
+    session: &Session,
+    wide: bool,
+    intents: &mut Vec<Intent>,
+) {
     let progress = i18n::progress(session.done(), session.skipped(), session.range().count());
     ui.label(text(progress, theme::BODY, theme::TEXT));
     for (label, intent) in [
@@ -108,7 +113,7 @@ pub fn guide_bar(ui: &mut Ui, state: &State, session: &Session, intents: &mut Ve
             intents.push(intent);
         }
     }
-    if let Some((key, cents)) = state.last_saved {
+    if let Some((key, cents)) = state.last_saved.filter(|_| wide) {
         ui.label(text(i18n::saved(key, cents), theme::BODY, theme::MUTED));
     }
 }
@@ -287,7 +292,7 @@ fn checks(ui: &mut Ui, state: &mut State, any: bool, intents: &mut Vec<Intent>) 
     }
 }
 
-pub fn tuning_bar(ui: &mut Ui, state: &State, work: &Work, intents: &mut Vec<Intent>) {
+pub fn tuning_bar(ui: &mut Ui, work: &Work, intents: &mut Vec<Intent>) {
     let progress = i18n::strings_done(work.done(), work.total());
     ui.label(text(progress, theme::BODY, theme::TEXT));
     let skip = if work.is_whole() { i18n::SKIP_CHECK } else { i18n::SKIP_STRING };
@@ -297,14 +302,18 @@ pub fn tuning_bar(ui: &mut Ui, state: &State, work: &Work, intents: &mut Vec<Int
     if ui.button(i18n::END_TUNING).clicked() {
         intents.push(Intent::EndTuning);
     }
-    if state.source != Source::Synth {
-        return;
-    }
-    if work.order().is_some() && ui.button(i18n::TEST_STRIKE).clicked() {
-        intents.push(Intent::TestStrike);
-    }
-    if matches!(work.order(), Some(Order::Turn { .. })) && ui.button(i18n::TEST_TURN).clicked() {
-        intents.push(Intent::TestTurn);
+}
+
+/// What a hand would do to a real piano.
+pub fn test_buttons(ui: &mut Ui, work: &Work, intents: &mut Vec<Intent>) {
+    let turn = matches!(work.order(), Some(Order::Turn { .. }));
+    for (name, offered, intent) in [
+        (i18n::TEST_TURN, turn, Intent::TestTurn),
+        (i18n::TEST_STRIKE, work.order().is_some(), Intent::TestStrike),
+    ] {
+        if offered && ui.small_button(text(name, theme::SMALL, theme::TEXT)).clicked() {
+            intents.push(intent);
+        }
     }
 }
 

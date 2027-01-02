@@ -6,7 +6,8 @@ use crate::{
     input::Source,
     microphone, pad, screens, staff,
     state::{Intent, Screen, State},
-    theme, widgets,
+    theme,
+    widgets::{self, Icon},
 };
 use eframe::egui::{
     self, Align, Align2, Color32, ComboBox, CornerRadius, DragValue, Layout, PopupCloseBehavior,
@@ -95,9 +96,7 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
         } else {
             verdict(ui, state);
         }
-        if state.can_report {
-            report_button(ui, &mut intents);
-        }
+        corner(ui, state, &mut intents);
     });
     card(ui, b, |ui| meter(ui, state));
     card(ui, c, |ui| chorus(ui, state));
@@ -133,17 +132,26 @@ fn far(ui: &mut Ui, area: Rect, state: &State, intents: &mut Vec<Intent>) {
     let area = Rect::from_min_max(area.min, pos2(area.right(), area.bottom() - theme::GAP));
     let split = area.top() + area.height() * 0.58;
     let order = Rect::from_min_max(area.min, pos2(area.right(), split - theme::GAP));
-    card(ui, order, |ui| screens::action_far(ui, state, intents));
+    card(ui, order, |ui| {
+        screens::action_far(ui, state, intents);
+        corner(ui, state, intents);
+    });
     let below = Rect::from_min_max(pos2(area.left(), split), area.max);
     card(ui, below, |ui| meter(ui, state));
     notice(ui, below, state);
 }
 
 /// Common sizes and any other range.
-pub(crate) fn keyboard_picker(ui: &mut Ui, id: &str, keys: &mut KeyRange) -> egui::Response {
+pub(crate) fn keyboard_picker(
+    ui: &mut Ui,
+    id: &str,
+    width: f32,
+    keys: &mut KeyRange,
+) -> egui::Response {
     ComboBox::from_id_salt(id)
         .selected_text(i18n::keyboard(*keys))
-        .width(190.0)
+        .width(width)
+        .truncate()
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .show_ui(ui, |ui| {
             for common in KeyRange::COMMON {
@@ -201,11 +209,18 @@ pub(crate) fn text(s: impl Into<String>, size: f32, color: Color32) -> RichText 
     RichText::new(s).size(size).color(color)
 }
 
+/// Below this width the bar keeps only what cannot be guessed.
+const WIDE_BAR: f32 = 1200.0;
+
 fn top_bar(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
+    let wide = ui.max_rect().width() >= WIDE_BAR;
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-        ui.label(text(i18n::APP, theme::TITLE, theme::TEXT));
-        ui.add_space(theme::GAP);
-        if !matches!(state.screen, Screen::Meter | Screen::Guide | Screen::Tune) {
+        let playing = matches!(state.screen, Screen::Meter | Screen::Guide | Screen::Tune);
+        if wide || !playing {
+            ui.label(text(i18n::APP, theme::TITLE, theme::TEXT));
+            ui.add_space(theme::GAP);
+        }
+        if !playing {
             if ui.button(i18n::BACK).clicked() {
                 intents.push(Intent::Show(Screen::Meter));
             }
@@ -223,85 +238,116 @@ fn top_bar(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
         }
         ui.add_space(theme::GAP);
         if let (Screen::Guide, Some(session)) = (state.screen, &state.session) {
-            screens::guide_bar(ui, state, session, intents);
+            screens::guide_bar(ui, state, session, wide, intents);
         } else if let (Screen::Tune, Some(work)) = (state.screen, &state.work) {
-            screens::tuning_bar(ui, state, work, intents);
+            screens::tuning_bar(ui, work, intents);
         } else if ui.button(i18n::DIAGNOSIS).clicked() {
             intents.push(Intent::Show(Screen::Profile));
         }
         let strings = state.map.strings(state.key);
         if strings > 1 && state.screen == Screen::Meter {
             ui.add_space(theme::GAP);
-            ui.label(text(i18n::SOUNDING, theme::BODY, theme::MUTED));
+            if wide {
+                ui.label(text(i18n::SOUNDING, theme::BODY, theme::MUTED));
+            }
             for n in 1..=strings {
-                if ui.selectable_label(state.sounding == n, n.to_string()).clicked() {
+                let button = ui.selectable_label(state.sounding == n, n.to_string());
+                if button.on_hover_text(i18n::SOUNDING).clicked() {
                     intents.push(Intent::SetSounding(n));
                 }
             }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let picker = source_picker(ui, state, intents);
-            let label = ui.label(text(i18n::INPUT, theme::BODY, theme::MUTED));
-            picker.labelled_by(label.id);
-            for (letter, name, tutorial) in [("I", i18n::TUTORIAL, true), ("S", i18n::SHEET, false)]
-            {
-                // The bar is full while a pass is on, so the names give way there.
-                let full = state.screen == Screen::Meter;
-                let label = if full { format!("{name} ({letter})") } else { letter.into() };
-                let button = ui.button(label);
-                button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
-                if button.on_hover_text(name).clicked() {
-                    if tutorial {
-                        state.tutorial = Some(0);
-                    } else {
-                        state.sheet = !state.sheet;
-                    }
-                }
-            }
-            if state.screen == Screen::Tune {
-                let on = state.settings.far;
-                let button = ui.selectable_label(on, "W");
-                button.widget_info(|| {
-                    egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, i18n::FAR)
-                });
-                if button.on_hover_text(i18n::FAR).clicked() {
-                    toggle_far(state, intents);
-                }
-                let on = state.settings.sounds;
-                let button = ui.selectable_label(on, "D");
-                button.widget_info(|| {
-                    egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, i18n::SOUNDS)
-                });
-                if button.on_hover_text(i18n::SOUNDS).clicked() {
-                    toggle_sounds(state, intents);
-                }
-            }
-            if state.screen == Screen::Meter {
-                let mut keys = state.map.keys;
-                let picker = keyboard_picker(ui, "keyboard", &mut keys);
-                picker.on_hover_text(i18n::KEYBOARD);
-                if keys != state.map.keys {
-                    intents.push(Intent::SetKeyboard(keys));
-                }
-            }
-            if let Some(ms) = state.frame_p95_ms {
-                ui.label(text(i18n::frame_time(ms), theme::SMALL, theme::MUTED));
-            }
-            if state.dropouts > 0 {
-                ui.label(text(i18n::dropouts(state.dropouts), theme::SMALL, theme::HIGH));
-            }
+            right_side(ui, state, wide, intents);
         });
     });
+}
+
+fn right_side(ui: &mut Ui, state: &mut State, wide: bool, intents: &mut Vec<Intent>) {
+    let width = if wide { 190.0 } else { 130.0 };
+    let picker = source_picker(ui, state, width, intents);
+    if wide {
+        let label = ui.label(text(i18n::INPUT, theme::BODY, theme::MUTED));
+        picker.clone().labelled_by(label.id);
+    }
+    picker.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, i18n::INPUT);
+        info.current_text_value = Some(state.source.label());
+        info
+    });
+    picker.on_hover_text(i18n::INPUT);
+    if state.screen == Screen::Meter {
+        let mut keys = state.map.keys;
+        let picker = keyboard_picker(ui, "keyboard", width, &mut keys);
+        picker.on_hover_text(i18n::KEYBOARD);
+        if keys != state.map.keys {
+            intents.push(Intent::SetKeyboard(keys));
+        }
+    }
+    if icon_button(ui, Icon::Tutorial, i18n::TUTORIAL, "I", None) {
+        state.tutorial = Some(0);
+    }
+    if icon_button(ui, Icon::Sheet, i18n::SHEET, "S", Some(state.sheet)) {
+        state.sheet = !state.sheet;
+    }
+    if state.screen == Screen::Tune {
+        if icon_button(ui, Icon::Far, i18n::FAR, "W", Some(state.settings.far)) {
+            toggle_far(state, intents);
+        }
+        if icon_button(ui, Icon::Sound, i18n::SOUNDS, "D", Some(state.settings.sounds)) {
+            toggle_sounds(state, intents);
+        }
+    }
+    if let Some(ms) = state.frame_p95_ms {
+        ui.label(text(i18n::frame_time(ms), theme::SMALL, theme::MUTED));
+    }
+    if state.dropouts > 0 {
+        ui.label(text(i18n::dropouts(state.dropouts), theme::SMALL, theme::HIGH));
+    }
+}
+
+/// A picture with its name below. `on` is `None` for a button that only starts something.
+fn icon_button(
+    ui: &mut Ui,
+    icon: Icon,
+    (name, full): (&str, &str),
+    key: &str,
+    on: Option<bool>,
+) -> bool {
+    let font = theme::font(theme::CAPTION);
+    let width = ui.painter().layout_no_wrap(name.into(), font.clone(), theme::TEXT).size().x;
+    let (rect, button) =
+        ui.allocate_exact_size(vec2(width.max(36.0) + 12.0, 44.0), egui::Sense::click());
+    let on_now = on == Some(true);
+    button.widget_info(|| match on {
+        Some(on) => egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, full),
+        None => egui::WidgetInfo::labeled(egui::Role::Button, true, full),
+    });
+    let visuals = ui.style().interact_selectable(&button, on_now);
+    let p = ui.painter();
+    if on_now || button.hovered() || button.has_focus() {
+        p.rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
+    }
+    if button.has_focus() {
+        p.rect_stroke(rect, visuals.corner_radius, visuals.bg_stroke, StrokeKind::Inside);
+    }
+    let color = if on_now || button.hovered() { theme::TEXT } else { theme::MUTED };
+    widgets::icon(p, pos2(rect.center().x, rect.top() + 15.0), icon, color);
+    let at = pos2(rect.center().x, rect.bottom() - 4.0);
+    p.text(at, Align2::CENTER_BOTTOM, name, font, color);
+    button.on_hover_text(format!("{full} ({key})")).clicked()
 }
 
 pub(crate) fn source_picker(
     ui: &mut Ui,
     state: &State,
+    width: f32,
     intents: &mut Vec<Intent>,
 ) -> egui::Response {
     ComboBox::from_id_salt("source")
         .selected_text(state.source.label())
-        .width(190.0)
+        .width(width)
+        .truncate()
         .show_ui(ui, |ui| {
             let mut offer = vec![Source::Synth, Source::DefaultMicrophone];
             offer.extend(state.microphones.iter().cloned().map(Source::Microphone));
@@ -391,15 +437,21 @@ fn verdict(ui: &mut Ui, state: &State) {
     ui.label(text(hint, theme::BODY, theme::MUTED));
 }
 
-/// In the corner of the card, where the reading in question is.
-fn report_button(ui: &mut Ui, intents: &mut Vec<Intent>) {
+/// Small buttons out of the way: for the reading above them and for the virtual piano.
+fn corner(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
     let corner = ui.max_rect();
     let place = Rect::from_min_max(pos2(corner.left(), corner.bottom() - 30.0), corner.max);
     child(ui, place, |ui| {
         ui.with_layout(Layout::right_to_left(Align::Max), |ui| {
             let name = text(i18n::REPORT, theme::SMALL, theme::MUTED);
-            if ui.small_button(name).on_hover_text(i18n::REPORT_HELP).clicked() {
+            if state.can_report && ui.small_button(name).on_hover_text(i18n::REPORT_HELP).clicked()
+            {
                 intents.push(Intent::Report);
+            }
+            if state.source == Source::Synth
+                && let (Screen::Tune, Some(work)) = (state.screen, &state.work)
+            {
+                screens::test_buttons(ui, work, intents);
             }
         });
     });

@@ -395,7 +395,7 @@ fn signals_can_be_heard_before_the_work_and_turned_off() {
     h.key_press(Key::D);
     h.run();
     assert!(!h.state().state.settings.sounds);
-    h.get_by_label(i18n::SOUNDS).click();
+    h.get_by_label(i18n::SOUNDS.1).click();
     h.run();
     assert!(h.state().state.settings.sounds);
     assert_eq!(h.state().intents, [Intent::SaveSettings, Intent::SaveSettings]);
@@ -860,4 +860,43 @@ fn the_far_view_fits_a_small_window_and_gives_way_to_the_tutorial() {
     h.key_press(Key::I);
     h.run();
     assert!(h.query_by_label(i18n::TUTORIAL_STEPS[0].0).is_some());
+}
+
+/// Nothing in the bar may lie over anything else, even in the smallest window.
+fn bar_is_clear(h: &mut Harness<'static, Window>) {
+    use eframe::egui::accesskit::Role;
+    for width in [900.0, 1368.0] {
+        h.set_size(vec2(width, 640.0));
+        h.run();
+        let mut places: Vec<_> = h
+            .query_all(egui_kittest::kittest::By::new().predicate(|n| {
+                matches!(n.role(), Role::Button | Role::CheckBox | Role::ComboBox | Role::Label)
+            }))
+            .map(|n| n.rect())
+            .filter(|r| r.bottom() < 60.0 && r.width() > 0.0)
+            .collect();
+        places.sort_by(|a, b| a.left().total_cmp(&b.left()));
+        assert!(places.len() > 6, "{places:?}");
+        for pair in places.windows(2) {
+            assert!(pair[0].right() <= pair[1].left() + 0.5, "{width}: {pair:?}");
+        }
+        assert!(places.last().is_some_and(|r| r.right() <= width));
+    }
+}
+
+fn guided() -> State {
+    let mut s = state(49);
+    let done: Vec<_> = (1..=48).filter_map(KeyIndex::new).collect();
+    s.session = Some(Session::new(piano(), 1, &done[4..], &done[..4]));
+    s.last_saved = Some((done[47], -3.4));
+    s.screen = Screen::Guide;
+    s
+}
+
+#[test]
+fn the_bar_fits_every_window() {
+    bar_is_clear(&mut window(state(49)));
+    bar_is_clear(&mut window(tuning(&[-16.4, -12.0])));
+    bar_is_clear(&mut window(whole(&[-9.0, 0.0, 9.0])));
+    bar_is_clear(&mut window(guided()));
 }

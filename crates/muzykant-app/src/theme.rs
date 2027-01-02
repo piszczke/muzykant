@@ -37,6 +37,8 @@ pub const FAR_HEIGHT: f32 = 430.0;
 pub const VALUE: f32 = 26.0;
 pub const BODY: f32 = 16.0;
 pub const SMALL: f32 = 13.0;
+/// Under an icon.
+pub const CAPTION: f32 = 12.0;
 
 /// Within this many cents a key counts as in tune.
 pub const TOLERANCE_CENTS: f64 = 2.0;
