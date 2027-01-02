@@ -1,12 +1,16 @@
-# Started by hand: Actions > Release > Run workflow. Nothing else makes tags or releases.
+# Every merge to main that brings a feature is released. Fixes alone wait for the next one,
+# or for Actions > Release > Run workflow. Nothing else makes tags or releases.
 name: Release
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# One at a time. A merge in the meantime waits and then releases all that is new.
 concurrency:
   group: release
 
@@ -23,21 +27,31 @@ jobs:
           git clone --no-checkout "https://github.com/$GITHUB_REPOSITORY" .
           git checkout --detach "$GITHUB_SHA"
       - id: check
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
-          version=$(python3 tools/version.py check)
+          [ "$EVENT" = push ] && command=auto || command=next
+          version=$(python3 tools/version.py "$command")
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -z "$version" ]; then
+            echo "Nothing to release." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           python3 tools/version.py notes > notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.check.outputs.version
         with:
           name: release-notes
           path: notes.md
 
   build:
     needs: version
+    if: needs.version.outputs.version
     uses: ./.github/workflows/ci.yml
     with:
       build: release
+      version: ${{ needs.version.outputs.version }}
 
   publish:
     needs: [version, build]
@@ -49,9 +63,8 @@ jobs:
     steps:
       - name: Checkout
         run: |
-          git clone --no-checkout --depth 1 "https://github.com/$GITHUB_REPOSITORY" .
-          git fetch --depth 1 origin "$GITHUB_SHA"
-          git checkout --detach FETCH_HEAD
+          git clone --no-checkout "https://github.com/$GITHUB_REPOSITORY" .
+          git checkout --detach "$GITHUB_SHA"
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -65,10 +78,24 @@ jobs:
           zip -r "$name.zip" "$name"
           sha256sum "$name.zip" > SHA256SUMS.txt
           (cd "$name" && sha256sum *.exe) >> SHA256SUMS.txt
+      # Only now, when everything has been built and tested. If main has moved on, the push
+      # is refused, nothing is released, and the run of the newer merge takes over.
+      - name: Write the number down
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/version.py set "$VERSION"
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "chore: release $VERSION"
+            git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/main
+          fi
+          echo "TARGET=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v$VERSION" "muzykant-v$VERSION-windows-x64.zip" SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" --target "$TARGET" \
             --title "muzykant $VERSION" --notes-file parts/release-notes/notes.md

@@ -4,8 +4,8 @@
 cog 7.0 cannot read this repository, because it uses SHA-256 objects. Rules: AGENTS.md.
 
   version.py next    next version, or nothing when there is no reason for a release
-  version.py bump    writes that version to Cargo.toml and Cargo.lock
-  version.py check   fails unless Cargo.toml holds the version that should be released now
+  version.py auto    the same, but only when something new for the user waits, not just fixes
+  version.py set V   writes version V to Cargo.toml and Cargo.lock
   version.py notes   release notes in Markdown
 """
 
@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 HEADER = re.compile(r"(?P<type>[a-z]+)(\((?P<scope>[a-z]+)\))?(?P<bang>!)?: (?P<text>.+)")
 BREAKING = re.compile(r"^BREAKING[- ]CHANGE: *(?P<text>.+)", re.M)
 CARGO_VERSION = re.compile(r'(\[workspace\.package\]\nversion = ")(\d+\.\d+\.\d+)(")')
+LOCK_VERSION = re.compile(r'(name = "muzykant-[a-z]+"\nversion = ")(\d+\.\d+\.\d+)(")')
 SECTIONS = [("feat", "Nowości"), ("fix", "Poprawki"), ("perf", "Szybciej"), ("revert", "Cofnięte")]
 
 
@@ -50,6 +51,10 @@ def bumped(version: str, commits: list[Commit]) -> str | None:
     if any(c.type in ("fix", "perf", "revert") for c in commits):
         return f"{major}.{minor}.{patch + 1}"
     return None
+
+
+def is_feature(commits: list[Commit]) -> bool:
+    return any(c.type == "feat" or c.breaking for c in commits)
 
 
 def notes(commits: list[Commit], first: bool = False) -> str:
@@ -97,29 +102,33 @@ def next_version() -> str | None:
     return bumped(tag[1:], commits_since(tag)) if tag else cargo_version()
 
 
-def main(command: str) -> None:
-    wanted = next_version()
+def set_version(version: str) -> None:
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        sys.exit(f"not a version: {version!r}")
+    for name, pattern in [("Cargo.toml", CARGO_VERSION), ("Cargo.lock", LOCK_VERSION)]:
+        path = ROOT / name
+        text, count = pattern.subn(rf"\g<1>{version}\g<3>", path.read_text())
+        if not count:
+            sys.exit(f"no version in {name}")
+        path.write_text(text)
+
+
+def main(command: str, *rest: str) -> None:
+    if command == "set" and len(rest) == 1:
+        return set_version(rest[0])
+    if rest:
+        sys.exit(__doc__)
+    tag = last_tag()
     if command == "next":
-        print(wanted or "")
+        print(next_version() or "")
+    elif command == "auto":
+        wanted = is_feature(commits_since(tag))
+        print(next_version() or "" if wanted else "")
     elif command == "notes":
-        tag = last_tag()
         print(notes(commits_since(tag), first=tag is None), end="")
-    elif command == "check":
-        if wanted is None:
-            sys.exit("nothing to release since " + str(last_tag()))
-        if cargo_version() != wanted:
-            sys.exit(f"Cargo.toml has {cargo_version()}, but {wanted} is due: tools/version.py bump")
-        print(wanted)
-    elif command == "bump":
-        if wanted is None:
-            sys.exit("nothing to release since " + str(last_tag()))
-        path = ROOT / "Cargo.toml"
-        path.write_text(CARGO_VERSION.sub(rf"\g<1>{wanted}\g<3>", path.read_text()))
-        subprocess.run(["cargo", "update", "--workspace", "--offline"], cwd=ROOT, check=True)
-        print(wanted)
     else:
         sys.exit(__doc__)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) == 2 else "")
+    main(*(sys.argv[1:] or [""]))

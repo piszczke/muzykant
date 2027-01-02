@@ -10,6 +10,9 @@ on:
       build:
         type: string
         required: true
+      version:
+        type: string
+        required: true
 
 # Actions are pinned to commits: a tag can be moved to other code, a commit cannot.
 permissions:
@@ -57,6 +60,12 @@ jobs:
       # A release is built from sources only, not from what earlier runs left behind.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: inputs.build != 'release'
+      - name: Take the number of the release
+        if: inputs.version
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: python tools/version.py set "$VERSION"
       - name: Name this build
         shell: bash
         env:

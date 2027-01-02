@@ -1,6 +1,6 @@
 # 0006. Wersje i wydania
 
-Status: przyjęta, 2026-12-28
+Status: przyjęta, 2026-12-28. Ręczne uruchamianie wydań zastąpił [ADR 0013](0013-automatyczne-wydania.md).
 
 ## Kontekst
 Numer wersji ma wynikać z Conventional Commits i SemVer (`AGENTS.md`), ale `cog` 7.0 nie czyta repo z obiektami SHA-256. Pobrany `.exe` nie mówił też, czym jest: Windows nie pokazywał nazwy, wersji ani autora.

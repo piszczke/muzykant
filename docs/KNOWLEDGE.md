@@ -355,7 +355,7 @@ Buduj na mocniejszym komputerze albo w CI: crate `windows` w trybie release prze
 **CI na GitHub Actions**
 
 1. Linux w kontenerze: fmt, clippy, testy, test dokładności, zrzuty UI z `egui_kittest`.
-2. `windows-latest`: budowa `.exe` (MSVC) jako artefakt, na tagu wydanie.
+2. `windows-latest`: budowa `.exe` (MSVC) jako artefakt; scalenie z `feat` samo publikuje wydanie ([ADR 0013](adr/0013-automatyczne-wydania.md)).
 3. `cargo-deny` (licencje i podatności), Renovate.
 
 **Dane testowe**
