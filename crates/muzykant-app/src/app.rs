@@ -3,6 +3,7 @@ use crate::{
     i18n,
     input::{self, Input, Source},
     keeper::{Command, Keeper, Reply},
+    pace::Pace,
     pad,
     session::Session,
     signal::{Cue, Deaf},
@@ -46,6 +47,7 @@ pub struct App {
     /// The last strike as it was measured, and its sound.
     last_strike: Option<(Box<Report>, Vec<f32>)>,
     deaf: Deaf,
+    started: Instant,
     frames: Option<FrameTimes>,
 }
 
@@ -62,6 +64,7 @@ impl App {
             last_cue: None,
             last_strike: None,
             deaf: Deaf::default(),
+            started: Instant::now(),
             frames: options.show_frame_time.then(FrameTimes::default),
         };
         app.state.microphones = input::microphones();
@@ -366,11 +369,17 @@ impl App {
         let Some(action) = action else { return };
         self.keep(Command::Action { run, action });
         if let (None, Some(m)) = (action.stopped, reading) {
+            self.step();
             self.state.notice = None;
             let (string, measurement) = (Some(action.string), Box::new(m));
             self.keep(Command::Strike { run, string, measurement, sample_rate, audio });
             self.follow_work();
         }
+    }
+
+    /// Something has been finished; the estimate of the time left follows.
+    fn step(&mut self) {
+        self.state.pace.step(self.started.elapsed().as_secs_f64());
     }
 
     fn keep(&mut self, command: Command) {
@@ -428,6 +437,7 @@ impl App {
         let Some(s) = &mut self.state.session else { return };
         if s.accept(&measurement) {
             let (run, key) = (s.run, measurement.key);
+            self.step();
             self.state.notice = None;
             self.state.last_saved =
                 Some((key, self.state.curve.offset_cents(key, measurement.f1_hz)));
@@ -457,6 +467,8 @@ impl App {
         state.session = Some(Session::new(piano, run, &done, skipped));
         state.last_saved = None;
         state.screen = Screen::Guide;
+        state.pace = Pace::default();
+        state.pace.step(self.started.elapsed().as_secs_f64());
         if new_pitch {
             // The spectrum columns are laid out for the pitch of A4.
             self.start(ctx, self.state.source.clone());
@@ -483,6 +495,8 @@ impl App {
         let states = state.summary.as_ref().map_or(&[][..], |d| &d.keys);
         state.work = Some(Work::new(piano, run, curve, state.job, states, done));
         state.screen = Screen::Tune;
+        state.pace = Pace::default();
+        state.pace.step(self.started.elapsed().as_secs_f64());
         state.speaker_problem = None;
         // Now, so that the first signal does not come late.
         if state.settings.sounds

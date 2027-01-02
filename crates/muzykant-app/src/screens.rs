@@ -103,7 +103,7 @@ pub fn guide_bar(
     intents: &mut Vec<Intent>,
 ) {
     let progress = i18n::progress(session.done(), session.skipped(), session.range().count());
-    ui.label(text(progress, theme::BODY, theme::TEXT));
+    done(ui, state, progress, session.left(), wide);
     for (label, intent) in [
         (i18n::TAKE_BACK, Intent::TakeBack),
         (i18n::SKIP, Intent::Skip),
@@ -292,9 +292,26 @@ fn checks(ui: &mut Ui, state: &mut State, any: bool, intents: &mut Vec<Intent>) 
     }
 }
 
-pub fn tuning_bar(ui: &mut Ui, work: &Work, intents: &mut Vec<Intent>) {
-    let progress = i18n::strings_done(work.done(), work.total());
-    ui.label(text(progress, theme::BODY, theme::TEXT));
+/// How much has been done, and below it how long the rest may take.
+fn done(ui: &mut Ui, state: &State, progress: String, left: usize, wide: bool) {
+    let time = state.pace.left_s(left);
+    ui.allocate_ui_with_layout(
+        vec2(0.0, 40.0),
+        egui::Layout::top_down(egui::Align::Min).with_main_align(egui::Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            let line = |s| egui::Label::new(s).extend();
+            ui.add(line(text(progress, theme::BODY, theme::TEXT)));
+            if let Some(s) = time {
+                let time = i18n::time_left(s, wide);
+                ui.add(line(text(time, theme::SMALL, theme::MUTED)));
+            }
+        },
+    );
+}
+
+pub fn tuning_bar(ui: &mut Ui, state: &State, work: &Work, wide: bool, intents: &mut Vec<Intent>) {
+    done(ui, state, i18n::strings_done(work.done(), work.total()), work.left(), wide);
     let skip = if work.is_whole() { i18n::SKIP_CHECK } else { i18n::SKIP_STRING };
     if work.key().is_some() && ui.button(skip).clicked() {
         intents.push(Intent::SkipString);

@@ -4,6 +4,7 @@ use crate::{
     engine::{Event, Probe, Report, Row, Task},
     i18n,
     input::Source,
+    pace::Pace,
     pad,
     session::Session,
     signal::Cue,
@@ -145,6 +146,7 @@ pub struct State {
     /// Last key saved in this session and its offset.
     pub last_saved: Option<(KeyIndex, f64)>,
     pub summary: Option<Box<Diagnosis>>,
+    pub pace: Pace,
     /// What is to be tuned; chosen before the work begins.
     pub job: Job,
     pub checks: [bool; i18n::CHECKLIST.len()],
@@ -235,6 +237,7 @@ impl State {
             session: None,
             last_saved: None,
             summary: None,
+            pace: Pace::default(),
             job: Job::default(),
             checks: Default::default(),
             work: None,

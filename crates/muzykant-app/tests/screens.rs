@@ -197,7 +197,9 @@ fn guide_shows_progress_and_the_last_saved_key() {
         s.offsets[key.slot()] = Some(9.0 * (i as f64 * 0.4).sin() - 3.0);
     }
     s.last_saved = Some((all[37], -3.2));
+    paced(&mut s, 11.0);
     let mut h = window(s);
+    h.get_by_label(&i18n::time_left(49.0 * 11.0, true));
     h.get_by_label(&i18n::progress(38, 1, 88));
     h.snapshot("guide");
     for (label, _) in [(i18n::TAKE_BACK, 0), (i18n::SKIP, 0), (i18n::FINISH, 0)] {
@@ -868,19 +870,20 @@ fn bar_is_clear(h: &mut Harness<'static, Window>) {
     for width in [900.0, 1368.0] {
         h.set_size(vec2(width, 640.0));
         h.run();
-        let mut places: Vec<_> = h
+        let places: Vec<_> = h
             .query_all(egui_kittest::kittest::By::new().predicate(|n| {
                 matches!(n.role(), Role::Button | Role::CheckBox | Role::ComboBox | Role::Label)
             }))
             .map(|n| n.rect())
             .filter(|r| r.bottom() < 60.0 && r.width() > 0.0)
             .collect();
-        places.sort_by(|a, b| a.left().total_cmp(&b.left()));
         assert!(places.len() > 6, "{places:?}");
-        for pair in places.windows(2) {
-            assert!(pair[0].right() <= pair[1].left() + 0.5, "{width}: {pair:?}");
+        for (i, a) in places.iter().enumerate() {
+            assert!(a.right() <= width && a.left() >= 0.0, "{width}: {a:?}");
+            for b in &places[i + 1..] {
+                assert!(!a.shrink(0.5).intersects(b.shrink(0.5)), "{width}: {a:?} {b:?}");
+            }
         }
-        assert!(places.last().is_some_and(|r| r.right() <= width));
     }
 }
 
@@ -897,6 +900,23 @@ fn guided() -> State {
 fn the_bar_fits_every_window() {
     bar_is_clear(&mut window(state(49)));
     bar_is_clear(&mut window(tuning(&[-16.4, -12.0])));
-    bar_is_clear(&mut window(whole(&[-9.0, 0.0, 9.0])));
-    bar_is_clear(&mut window(guided()));
+    let mut s = whole(&[-9.0, 0.0, 9.0]);
+    paced(&mut s, 75.0);
+    bar_is_clear(&mut window(s));
+    let mut s = guided();
+    paced(&mut s, 75.0);
+    bar_is_clear(&mut window(s));
+}
+
+/// As if every step had taken this long.
+fn paced(s: &mut State, each_s: f64) {
+    for i in 0..6 {
+        s.pace.step(f64::from(i) * each_s);
+    }
+}
+
+#[test]
+fn the_time_left_is_round_and_never_zero() {
+    let all = [1.0, 539.0, 660.1, 3600.0, 16_050.0].map(|s| i18n::time_left(s, false));
+    assert_eq!(all, ["ok. 1 min", "ok. 9 min", "ok. 15 min", "ok. 1 h", "ok. 4 h 30 min"]);
 }

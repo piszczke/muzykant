@@ -240,6 +240,7 @@ Stan w kodzie (etap 4):
 - Struna, której kołek ruszano, musi wytrzymać dwa mocne uderzenia bez dotykania klucza. Po ostatniej strunie kliny wychodzą i apka mierzy cały klawisz ([ADR 0007](adr/0007-proba-trzymania.md)). Nowa diagnoza po strojeniu nadal jest potrzebna, bo pokazuje, co opadło później.
 - Zakres do wyboru: całość, oktawa F3–F4, najgorsze klawisze z diagnozy albo od–do. Z taśmą filcową najpierw idą wszystkie struny środkowe, potem boczne ([ADR 0008](adr/0008-zakres-strojenia.md)).
 - Po każdym uderzeniu apka gra krótki sygnał, a pedał do przewracania stron potwierdza kliny. Własnych sygnałów nie bierze za uderzenia ([ADR 0009](adr/0009-sygnaly-i-pedal.md)).
+- Pasek postępu z szacowanym czasem do końca: mediana ostatnich 20 kroków razy to, co zostało. Mediana pomija przerwy.
 - Widok z daleka (`W`, na padzie Menu): polecenie i igła na całym ekranie, bez wodospadu, bo przy kluczu nikt na niego nie patrzy.
 - Na Windows całą apką steruje też pad Xbox, więc nikt nie dotyka komputera i nie wprawia go w drgania. STOP potwierdza się tylko przy komputerze ([ADR 0011](adr/0011-pad.md)).
 - Wskazanie struny bez klinów, po ruchu szczytu, jest w rdzeniu (`moved_string`), ale ekran go jeszcze nie używa.
