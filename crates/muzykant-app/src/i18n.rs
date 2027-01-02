@@ -4,6 +4,7 @@ use crate::{signal::Cue, work::Check};
 use muzykant_core::{
     KeyIndex, KeyRange, Rejection, StringIndex,
     diagnosis::{Advice, Spread, Suspicion},
+    mic::{Fault, Fitness},
     tuning::StopReason,
 };
 
@@ -570,6 +571,105 @@ pub const TUTORIAL_STEPS: [(&str, &str); 11] = [
 
 pub fn step_of(step: usize, steps: usize) -> String {
     format!("{step} z {steps}")
+}
+
+pub const MIC_TEST: &str = "Test mikrofonu";
+pub const MIC_HELP: &str = "Laptopy i słuchawki często same poprawiają dźwięk pod rozmowy: tłumią szum i wyrównują głośność. Długi dźwięk struny biorą wtedy za szum i wyciszają. Zrób oba testy, każdy trwa 15 sekund. Najważniejszy jest kamerton.";
+pub const MIC_STOP: &str = "Przerwij";
+pub const MIC_SPEAKER: &str = "1. Głośnik";
+pub const MIC_SPEAKER_HELP: &str = "Ustaw głośność komputera na około połowę i zachowaj ciszę. Apka zagra siedem tonów, ton głośny i cichy, a na końcu jeden długi. Sprawdzi szum, pasmo i to, czy mikrofon nie zmienia głośności.";
+pub const MIC_SPEAKER_START: &str = "Zagraj i posłuchaj";
+pub const MIC_FORK: &str = "2. Kamerton";
+pub const MIC_FORK_HELP: &str = "Kliknij, potem uderz kamertonem o kolano lub gumę i postaw stopkę na blacie obok mikrofonu. Nie ruszaj go, aż pasek dojdzie do końca. Kamerton nie zależy od komputera, więc sprawdza też wysokość dźwięku.";
+pub const MIC_FORK_START: &str = "Słuchaj kamertonu";
+pub const MIC_FORK_HZ: &str = "Hz, liczba wybita na kamertonie";
+pub const MIC_CLEAN: &str = "Bez zastrzeżeń.";
+pub const SPEAKER_MUTED: &str =
+    "Apka działa z opcją --silent, więc nie użyje głośnika. Zrób test z kamertonem.";
+pub const MIC_FIX: &str = "Gdy mikrofon poprawia dźwięk, wejdź w Ustawienia Windows, System, Dźwięk, Twój mikrofon i wyłącz „Ulepszenia audio”. Sprawdź też program producenta (np. Dolby, Realtek, Nahimic) i efekty w szybkich ustawieniach: skupienie na głosie. W słuchawkach z mikrofonem redukcji często nie da się wyłączyć. Wtedy weź inny mikrofon.";
+
+pub fn mic_fitness(fitness: Fitness) -> &'static str {
+    match fitness {
+        Fitness::Good => "Mikrofon nadaje się do strojenia.",
+        Fitness::SpeakerInDoubt => {
+            "Mikrofon nadaje się do strojenia. Kamerton wypadł czysto, więc uwagi z testu 1 to raczej głośnik, pokój albo tłumienie echa."
+        }
+        Fitness::Bad => {
+            "Ten mikrofon zniekształca dźwięk. Nie strój z nim, dopóki test nie przejdzie."
+        }
+        Fitness::NeedsSpeaker => "Kamerton w porządku. Został test z głośnikiem.",
+        Fitness::NeedsFork => "Jeszcze nie wiadomo. Potrzebny jest udany test z kamertonem.",
+    }
+}
+
+/// What was found, in words; `fork` says in which test.
+pub fn mic_fault(fault: Fault, fork: bool) -> String {
+    match fault {
+        Fault::Silent => "Zupełna cisza, same zera. Mikrofon jest wyciszony albo Windows nie pozwala apkom go słuchać (Ustawienia, Prywatność, Mikrofon).".into(),
+        Fault::NotHeard if fork => "Nie słyszę kamertonu. Uderz mocniej, postaw go bliżej mikrofonu i sprawdź wpisaną częstotliwość.".into(),
+        Fault::NotHeard => "Nie słyszę tonów. Podgłośnij komputer i odłącz słuchawki. Jeśli było głośno, mikrofon usuwa dźwięk własnego głośnika (tłumienie echa).".into(),
+        Fault::Clipped => "Za głośno, dźwięk jest obcięty. Przycisz albo odsuń i powtórz.".into(),
+        Fault::Gated => "Mikrofon wycina ciche dźwięki do zera (bramka szumów). Końcówki dźwięku strun przepadną.".into(),
+        Fault::NarrowBand(hz) => format!(
+            "Pasmo jak w telefonie: powyżej {} nic nie słychać. Tak działają mikrofony słuchawek Bluetooth.",
+            hz_label(hz)
+        ),
+        Fault::LongTone(db) => format!(
+            "Długi ton zmienił głośność o {} dB. Wygląda to na tłumienie szumu lub automatyczne wzmocnienie. Mogą to też robić ulepszenia głośnika.",
+            signed(db, 0)
+        ),
+        Fault::Step(db) => format!(
+            "Ton cichszy o 20 dB wyszedł cichszy o {} dB. Coś wyrównuje głośność: mikrofon albo ulepszenia głośnika.",
+            number(db, 0)
+        ),
+        Fault::Pitch(cents) if fork => format!(
+            "Wysokość różni się od kamertonu o {} centa. Sprawdź wybitą liczbę i powtórz. Jeśli wynik wraca, kamerton jest niedokładny albo system źle podaje częstotliwość próbkowania.",
+            signed(cents, 1)
+        ),
+        Fault::Pitch(cents) => format!(
+            "Ton wrócił przesunięty o {} centa. Mikrofon i głośnik mają różne zegary albo system źle przelicza dźwięk.",
+            signed(cents, 1)
+        ),
+        Fault::Unsteady => "Dźwięk urwał się albo skakał. Powtórz i nie ruszaj kamertonem. Jeśli kamerton dalej słychać, a wynik wraca, mikrofon tłumi długie dźwięki.".into(),
+        Fault::NotFading => "Kamerton powinien cichnąć, a poziom stał w miejscu. Mikrofon sam podnosi czułość (automatyczne wzmocnienie).".into(),
+        Fault::CutOff(db) => format!(
+            "Pod koniec dźwięk gasł za szybko, o {} dB. Mikrofon tłumi długie dźwięki albo kamerton się poruszył. Powtórz, żeby sprawdzić.",
+            number(db, 0)
+        ),
+    }
+}
+
+pub fn percent(part: f32) -> String {
+    format!("{}%", number(f64::from(part) * 100.0, 0))
+}
+
+pub fn mic_noise(db: f64) -> String {
+    format!("Szum w ciszy: {} dB", signed(db, 0))
+}
+
+pub fn mic_scale(heard: &[String], missing: &[String]) -> String {
+    if missing.is_empty() {
+        return format!("Słychać wszystkie tony, {} do {}", heard[0], heard[heard.len() - 1]);
+    }
+    format!("Słychać: {}. Brak: {}", heard.join(", "), missing.join(", "))
+}
+
+pub const MIC_BASS: &str = "Brak najniższych tonów to zwykle mały głośnik, nie mikrofon.";
+
+pub fn mic_step(db: f64) -> String {
+    format!("Ton cichszy o 20 dB: zmierzono {} dB", number(db, 1))
+}
+
+pub fn mic_long(db: f64) -> String {
+    format!("Głośność długiego tonu: zmiana o {} dB", signed(db, 1))
+}
+
+pub fn mic_pitch(hz: f64, cents: f64) -> String {
+    format!("Wysokość: {} Hz, {} centa od kamertonu", number(hz, 2), signed(cents, 1))
+}
+
+pub fn mic_fade(db_per_s: f64) -> String {
+    format!("Cichnie o {} dB na sekundę", number(db_per_s, 1))
 }
 
 #[cfg(test)]

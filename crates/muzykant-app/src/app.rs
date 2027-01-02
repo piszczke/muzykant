@@ -1,5 +1,5 @@
 use crate::{
-    engine::{Engine, Event},
+    engine::{Engine, Event, Probe},
     i18n,
     input::{self, Input, Source},
     keeper::{Command, Keeper, Reply},
@@ -15,6 +15,7 @@ use eframe::egui;
 use muzykant_core::{
     KeyIndex, Measurement, StringIndex, TargetCurve,
     diagnosis::Advice,
+    mic,
     tuning::{Op, Order},
 };
 use muzykant_store::Piano;
@@ -69,6 +70,12 @@ impl App {
         self.running = None;
         self.state.notice = None;
         self.state.dropouts = 0;
+        self.speaker.stop_test();
+        self.state.mic.running = None;
+        if self.state.source != source {
+            // The results belong to the other microphone.
+            (self.state.mic.speaker, self.state.mic.fork) = (None, None);
+        }
         self.state.source = source;
         let state = &mut self.state;
         match input::open(&state.source, state.key, state.curve.a4_hz) {
@@ -127,7 +134,11 @@ impl App {
             Intent::SaveSettings => self.keep(Command::SaveSettings(self.state.settings)),
             Intent::SetSounding(n) => self.state.set_sounding(n),
             Intent::SelectSource(source) => return self.start(ctx, source),
+            Intent::CheckMicrophone(probe) => return self.check_microphone(ctx, probe),
             Intent::Show(screen) => {
+                if self.state.mic.running.is_some() {
+                    self.check_microphone(ctx, None);
+                }
                 self.state.screen = screen;
                 self.state.notice = None;
                 // The number of sounding strings was set for tuning.
@@ -234,6 +245,30 @@ impl App {
             }),
         }
         self.retarget();
+    }
+
+    fn check_microphone(&mut self, ctx: &egui::Context, probe: Option<Probe>) {
+        self.speaker.stop_test();
+        self.state.mic.running = None;
+        let is_file = matches!(self.state.source, Source::File(_));
+        if probe.is_some() && (is_file || self.running.is_none()) {
+            // A file is heard from its beginning, a microphone may have been plugged in.
+            self.start(ctx, self.state.source.clone());
+        }
+        let Some((input, engine)) = &self.running else { return };
+        engine.check(probe);
+        if let Some(synth) = &input.synth {
+            input::lock(synth).say(probe.map(input::virtual_probe));
+        } else if probe == Some(Probe::Speaker)
+            && !is_file
+            && let Err(problem) = self.speaker.play_test(mic::speaker_signal)
+        {
+            engine.check(None);
+            self.state.notice = Some(problem);
+            return;
+        }
+        self.state.notice = None;
+        self.state.mic.running = probe.map(|p| (p, 0.0));
     }
 
     fn with_synth(&self, act: impl FnOnce(&mut input::SynthControl, &Work)) {

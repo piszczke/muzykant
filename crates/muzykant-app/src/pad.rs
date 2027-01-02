@@ -98,7 +98,9 @@ pub fn act(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
     let button = state.pad.remove(0);
     ui.ctx().request_repaint();
     match state.screen {
-        Screen::Profile | Screen::Summary | Screen::Checklist => on_form(ui, button, intents),
+        Screen::Profile | Screen::Summary | Screen::Checklist | Screen::Microphone => {
+            on_form(ui, button, intents);
+        }
         _ if state.tutorial.is_some() => match button {
             Button::A | Button::Right => press(ui, Key::ArrowRight),
             Button::Left => press(ui, Key::ArrowLeft),

@@ -12,8 +12,8 @@ use muzykant_app::{
     input::Source,
 };
 use muzykant_core::{
-    Chorus, DSP_VERSION, KeyIndex, Measurement, StringIndex, StringMap, TargetCurve, shift_cents,
-    tuning::StopReason,
+    Chorus, DSP_VERSION, KeyIndex, Measurement, StringIndex, StringMap, TargetCurve, mic::Fitness,
+    shift_cents, tuning::StopReason,
 };
 use muzykant_store::{Db, NewPiano, RunKind, Settings};
 use std::{
@@ -273,4 +273,50 @@ fn hidden_staff_stays_hidden_after_closing() {
         std::thread::sleep(Duration::from_millis(15));
         h.step();
     }
+}
+
+/// Through the real chain: virtual microphone, ring, engine, verdict. It takes as long as
+/// for the user, so the two tests are apart and run side by side.
+fn test_microphone(source: Source, start: &str, expected: Fitness) -> Harness<'static, App> {
+    let dir = tempfile::tempdir().unwrap();
+    let options = Options {
+        source,
+        key: KeyIndex::A4,
+        a4_hz: 440.0,
+        show_frame_time: false,
+        silent: true,
+        folder: dir.path().into(),
+    };
+    let mut h = Harness::builder()
+        .with_size([1368.0, 912.0])
+        .build_eframe(|cc| App::new(&cc.egui_ctx, options));
+    press(&mut h, i18n::DIAGNOSIS);
+    press(&mut h, i18n::MIC_TEST);
+    press(&mut h, start);
+    wait_for(&mut h, i18n::MIC_STOP);
+    wait_for(&mut h, i18n::MIC_CLEAN);
+    h.get_by_label(i18n::mic_fitness(expected));
+    h
+}
+
+#[test]
+fn the_virtual_microphone_hears_the_speaker() {
+    let mut h = test_microphone(Source::Synth, i18n::MIC_SPEAKER_START, Fitness::NeedsFork);
+    // The meter works again afterwards.
+    press(&mut h, i18n::BACK);
+    wait_for(&mut h, i18n::DIAGNOSIS);
+}
+
+#[test]
+fn a_fork_is_heard_in_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("fork.wav");
+    let sound = muzykant_synth::fork(440.0, 3.0, 0.5, 6.0, 1e-3, 48_000);
+    muzykant_store::wav::write(&path, 48_000, &sound).unwrap();
+    test_microphone(Source::File(path), i18n::MIC_FORK_START, Fitness::NeedsSpeaker);
+}
+
+#[test]
+fn the_virtual_microphone_hears_a_fork() {
+    test_microphone(Source::Synth, i18n::MIC_FORK_START, Fitness::NeedsSpeaker);
 }

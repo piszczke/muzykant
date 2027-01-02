@@ -4,7 +4,7 @@ use crate::{
     help::{self, Places},
     i18n,
     input::Source,
-    pad, screens, staff,
+    microphone, pad, screens, staff,
     state::{Intent, Screen, State},
     theme, widgets,
 };
@@ -41,6 +41,10 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
         }
         Screen::Checklist => {
             child(ui, below, |ui| screens::checklist(ui, state, &mut intents));
+            return intents;
+        }
+        Screen::Microphone => {
+            child(ui, below, |ui| microphone::show(ui, state, &mut intents));
             return intents;
         }
     }
@@ -182,7 +186,7 @@ fn top_bar(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
         ui.label(text(i18n::APP, theme::TITLE, theme::TEXT));
         ui.add_space(theme::GAP);
-        if matches!(state.screen, Screen::Profile | Screen::Summary | Screen::Checklist) {
+        if !matches!(state.screen, Screen::Meter | Screen::Guide | Screen::Tune) {
             if ui.button(i18n::BACK).clicked() {
                 intents.push(Intent::Show(Screen::Meter));
             }
@@ -263,7 +267,11 @@ fn top_bar(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
     });
 }
 
-fn source_picker(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) -> egui::Response {
+pub(crate) fn source_picker(
+    ui: &mut Ui,
+    state: &State,
+    intents: &mut Vec<Intent>,
+) -> egui::Response {
     ComboBox::from_id_salt("source")
         .selected_text(state.source.label())
         .width(190.0)

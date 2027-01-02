@@ -1,11 +1,11 @@
 //! Where sound comes from: microphone, WAV file or a virtual piano.
 
-use crate::i18n;
+use crate::{engine::Probe, i18n};
 use cpal::{
     Sample, SampleFormat, SizedSample,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
-use muzykant_core::KeyIndex;
+use muzykant_core::{KeyIndex, mic};
 use muzykant_synth::VirtualPiano;
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::{
@@ -56,6 +56,8 @@ pub struct SynthControl {
     pub open: [bool; 3],
     /// Sounds only when asked, as a piano does while someone holds the lever.
     pub hold: bool,
+    /// To be heard instead of a strike.
+    said: Option<Vec<f32>>,
     changed: bool,
 }
 
@@ -66,6 +68,12 @@ impl SynthControl {
     }
 
     pub fn strike(&mut self) {
+        self.changed = true;
+    }
+
+    /// Lets the virtual microphone hear a test, or ends it.
+    pub fn say(&mut self, sound: Option<Vec<f32>>) {
+        self.said = sound;
         self.changed = true;
     }
 
@@ -152,17 +160,41 @@ pub fn open(source: &Source, key: KeyIndex, a4_hz: f64) -> Result<(Input, Consum
     }
 }
 
+/// What the virtual microphone hears during a test: an honest one, in a quiet room.
+pub fn virtual_probe(probe: Probe) -> Vec<f32> {
+    const NOISE: f64 = 5e-4;
+    let fs = f64::from(SYNTH_RATE);
+    match probe {
+        Probe::Speaker => {
+            let mut rng = muzykant_synth::Rng::new(11);
+            let mut sound = vec![0.0; (0.2 * fs) as usize];
+            sound.extend(mic::speaker_signal(fs));
+            sound.resize(((mic::SPEAKER_RECORD_S + 1.0) * fs) as usize, 0.0);
+            sound.iter().map(|x| 0.4 * x + (NOISE * rng.normal()) as f32).collect()
+        }
+        Probe::Fork(hz) => {
+            let hz = hz * (1.2f64 / 1200.0).exp2();
+            muzykant_synth::fork(hz, 2.5, 1.0, mic::FORK_RECORD_S + 1.0, NOISE, SYNTH_RATE)
+        }
+    }
+}
+
 fn open_synth(key: KeyIndex, a4_hz: f64) -> (Input, Consumer<f32>) {
     let control = Arc::new(Mutex::new(SynthControl {
         piano: VirtualPiano::out_of_tune(7, a4_hz),
         key,
         open: [true; 3],
         hold: false,
+        said: None,
         changed: false,
     }));
     let shared = Arc::clone(&control);
     play(SYNTH_RATE, Some(control), move || {
         let mut c = lock(&shared);
+        if let Some(sound) = c.said.take() {
+            c.changed = false;
+            return Some(sound);
+        }
         if c.hold && !c.changed {
             return Some(vec![0.0; SYNTH_RATE as usize / 10]);
         }

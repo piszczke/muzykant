@@ -5,7 +5,7 @@ use crate::{
     input::Source,
     session::Session,
     signal::Cue,
-    state::{Form, Intent, State},
+    state::{Form, Intent, Screen, State},
     theme,
     view::{card, child, keyboard_picker, text},
     widgets,
@@ -80,6 +80,9 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
             }
             if ui.add_enabled(state.form.id.is_some(), egui::Button::new(i18n::TUNING)).clicked() {
                 intents.push(Intent::PrepareTuning);
+            }
+            if ui.button(i18n::MIC_TEST).clicked() {
+                intents.push(Intent::Show(Screen::Microphone));
             }
         });
     });

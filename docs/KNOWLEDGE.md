@@ -596,7 +596,7 @@ Porównywanie runów i dryfu, przejście zgrubne z nauką opadania, Grafana, tem
 ## 13. Ryzyka i otwarte decyzje
 
 - **Symulacja to nie pianino.** Od fazy 1 każda zmiana DSP musi przejść też na nagraniach z faz 1 i 2.
-- **Ulepszenia dźwięku w Windows** (redukcja szumów, skupienie na głosie) zniekształcają wybrzmienie. Wyłącz je w ustawieniach dźwięku albo użyj trybu RAW.
+- **Ulepszenia dźwięku w Windows** (redukcja szumów, skupienie na głosie) zniekształcają wybrzmienie. Wyłącz je w ustawieniach dźwięku. Trybu RAW `cpal` nie ma, ale apka wykrywa takie mikrofony testem z głośnikiem i kamertonem ([ADR 0012](adr/0012-test-mikrofonu.md)).
 - **Surface.** Nie wiadomo, czy to Pro 4 (2015), czy Laptop 4 (2021). Na słabszym kompilacja będzie uciążliwa, uruchamianie nie.
 - **Licencja.** `pianito` jest na MIT, więc wolno z niego czerpać z podaniem źródła. Entropy Piano Tuner jest na GPL-3: pomysły tak, kod tylko, gdy muzykant też będzie na GPL.
 - **Nazwa.** `muzykant` i `muzykant-core` są wolne na crates.io (sprawdzone 2026-12-27).

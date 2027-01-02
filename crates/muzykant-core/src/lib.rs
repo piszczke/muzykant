@@ -7,6 +7,7 @@ pub mod heard;
 pub mod inharmonicity;
 pub mod job;
 pub mod measure;
+pub mod mic;
 pub mod sequence;
 mod spectrum;
 pub mod stream;

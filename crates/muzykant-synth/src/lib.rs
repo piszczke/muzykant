@@ -3,8 +3,10 @@
 //! Deliberately independent of `muzykant-core`: it restates the string model on
 //! its own so that a mistake in the core cannot cancel itself out in tests.
 
+mod fork;
 mod piano;
 mod rng;
+pub use fork::fork;
 pub use piano::VirtualPiano;
 pub use rng::Rng;
 
