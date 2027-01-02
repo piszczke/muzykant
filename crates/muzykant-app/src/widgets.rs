@@ -2,8 +2,8 @@
 
 use crate::{i18n, theme};
 use eframe::egui::{
-    Align2, Color32, ColorImage, Painter, Pos2, Rect, Response, Role, Sense, Shape, Stroke,
-    StrokeKind, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2,
+    Align2, Color32, ColorImage, Painter, Pos2, Rect, Response, RichText, Role, Sense, Shape,
+    Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2,
 };
 use muzykant_core::{
     KeyIndex, KeyRange,
@@ -195,6 +195,89 @@ pub fn pointer_readout(ui: &Ui, axis: &Axis, rect: Rect, levels: &[f32], top_db:
         (Align2::LEFT_BOTTOM, 10.0)
     };
     tag(p, at + vec2(dx, -4.0), anchor, i18n::under_pointer(hz, key, f64::from(db)), theme::text());
+}
+
+/// Offset of every key from the curve.
+pub type Offsets = [Option<f64>; KeyIndex::COUNT];
+
+/// The smallest round scale that holds every value.
+fn chart_range(values: impl Iterator<Item = f64>) -> f64 {
+    let most = values.fold(0.0, |a: f64, v| a.max(v.abs()));
+    [5.0, 10.0, 20.0, 50.0].into_iter().find(|r| most <= *r).unwrap_or(100.0)
+}
+
+/// How far every key is from the curve, in the same columns as the keyboard above it.
+/// Rings show an earlier state.
+pub fn offsets_chart(ui: &Ui, rect: Rect, keys: KeyRange, now: &Offsets, before: Option<&Offsets>) {
+    let p = ui.painter();
+    let nothing = [None; KeyIndex::COUNT];
+    let before = before.unwrap_or(&nothing);
+    let of = |all: &Offsets, key: KeyIndex| all[key.slot()];
+    let shown = keys.keys().flat_map(|k| [of(now, k), of(before, k)]).flatten();
+    let range = chart_range(shown);
+    let half = rect.height() * 0.5 - 8.0;
+    let y = |cents: f64| rect.center().y - (cents / range).clamp(-1.0, 1.0) as f32 * half;
+    let width = rect.width() / keys.count() as f32;
+    let x = |key: KeyIndex| rect.left() + ((key.slot() - keys.first().slot()) as f32 + 0.5) * width;
+    let band = Rect::from_min_max(
+        pos2(rect.left(), y(theme::TOLERANCE_CENTS)),
+        pos2(rect.right(), y(-theme::TOLERANCE_CENTS)),
+    );
+    p.rect_filled(band, 0.0, theme::in_tune().gamma_multiply(0.14));
+    for part in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+        let at = y(part * range);
+        let color = if part == 0.0 { theme::muted() } else { theme::line() };
+        p.line_segment([pos2(rect.left(), at), pos2(rect.right(), at)], Stroke::new(1.0, color));
+    }
+    for key in keys.keys() {
+        if let Some(cents) = of(now, key) {
+            let color = theme::offset_color(cents, theme::TOLERANCE_CENTS);
+            let stem = [pos2(x(key), y(0.0)), pos2(x(key), y(cents))];
+            p.line_segment(stem, Stroke::new(2.0, color));
+            p.circle_filled(pos2(x(key), y(cents)), (width * 0.28).clamp(2.5, 4.0), color);
+        }
+        if let Some(cents) = of(before, key) {
+            let ring = Stroke::new(1.5, theme::muted());
+            p.circle_stroke(pos2(x(key), y(cents)), (width * 0.28).clamp(2.5, 4.0), ring);
+        }
+    }
+    // Last, so that the marks do not cover them.
+    for part in [-1.0, 1.0] {
+        let cents = part * range;
+        let label = i18n::cents_mark(cents);
+        tag(p, pos2(rect.left() + 4.0, y(cents)), Align2::LEFT_CENTER, label, theme::text());
+    }
+    let Some(at) = ui.input(|i| i.pointer.hover_pos()).filter(|at| rect.contains(*at)) else {
+        return;
+    };
+    let column = ((at.x - rect.left()) / width) as usize;
+    let Some(key) = keys.keys().nth(column) else { return };
+    let line = Stroke::new(1.0, theme::in_flight().gamma_multiply(0.8));
+    p.line_segment([pos2(x(key), rect.top()), pos2(x(key), rect.bottom())], line);
+    let (anchor, dx) = if at.x > rect.center().x {
+        (Align2::RIGHT_BOTTOM, -10.0)
+    } else {
+        (Align2::LEFT_BOTTOM, 10.0)
+    };
+    let value = i18n::offset_under_pointer(key, of(now, key), of(before, key));
+    tag(p, pos2(x(key) + dx, at.y.max(rect.top() + 20.0)), anchor, value, theme::text());
+}
+
+/// What the marks of the chart mean, when there are two kinds.
+pub fn chart_legend(ui: &mut Ui, now: &str, before: &str) {
+    ui.horizontal(|ui| {
+        for (name, ring) in [(now, false), (before, true)] {
+            let (mark, _) = ui.allocate_exact_size(vec2(10.0, 14.0), Sense::hover());
+            if ring {
+                let stroke = Stroke::new(1.5, theme::muted());
+                ui.painter().circle_stroke(mark.center(), 4.0, stroke);
+            } else {
+                ui.painter().circle_filled(mark.center(), 4.0, theme::in_tune());
+            }
+            ui.label(RichText::new(name).size(theme::SMALL).color(theme::text()));
+            ui.add_space(theme::GAP);
+        }
+    });
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -443,6 +526,13 @@ pub fn describe(ui: &Ui, rect: Rect, id: &str, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_chart_has_a_round_scale_that_holds_everything() {
+        let range = |v: &[f64]| chart_range(v.iter().copied());
+        assert_eq!((range(&[]), range(&[-7.0, 3.0]), range(&[20.0])), (5.0, 10.0, 20.0));
+        assert_eq!(range(&[-180.0]), 100.0);
+    }
 
     #[test]
     fn needle_settles_without_overshoot() {

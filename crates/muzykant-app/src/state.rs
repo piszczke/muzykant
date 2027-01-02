@@ -9,7 +9,7 @@ use crate::{
     session::Session,
     signal::Cue,
     staff::Flight,
-    widgets::{Needle, Waterfall},
+    widgets::{Needle, Offsets, Waterfall},
     work::Work,
 };
 use muzykant_core::{
@@ -41,6 +41,8 @@ pub enum Screen {
     Guide,
     Summary,
     Checklist,
+    /// What tuning has changed.
+    Outcome,
     /// The meter with an action card.
     Tune,
     /// Tests of the microphone.
@@ -62,6 +64,13 @@ impl Default for MicTest {
     fn default() -> Self {
         Self { fork_hz: 440.0, running: None, speaker: None, fork: None }
     }
+}
+
+/// Keys that were tuned, before and after.
+#[derive(Clone, Debug)]
+pub struct Outcome {
+    pub before: Offsets,
+    pub after: Offsets,
 }
 
 /// Piano profile being edited.
@@ -151,6 +160,7 @@ pub struct State {
     pub job: Job,
     pub checks: [bool; i18n::CHECKLIST.len()],
     pub work: Option<Work>,
+    pub outcome: Option<Box<Outcome>>,
     pub key: KeyIndex,
     pub sounding: u8,
     pub map: StringMap,
@@ -243,6 +253,7 @@ impl State {
             job: Job::default(),
             checks: Default::default(),
             work: None,
+            outcome: None,
             key,
             sounding: map.strings(key),
             map,
@@ -286,6 +297,22 @@ impl State {
             }
             None => task,
         }
+    }
+
+    /// Ends the work. With nothing tuned there is nothing to show either.
+    pub fn close_work(&mut self) -> Option<Work> {
+        let work = self.work.take()?;
+        let after = work.results();
+        let mut before = [None; KeyIndex::COUNT];
+        for k in self.summary.iter().flat_map(|d| &d.keys) {
+            let i = k.key.slot();
+            before[i] = after[i].map(|_| work.curve.offset_cents(k.key, k.f1_hz));
+        }
+        let any = after.iter().any(Option::is_some);
+        self.outcome = any.then(|| Box::new(Outcome { before, after }));
+        self.screen = if any { Screen::Outcome } else { Screen::Meter };
+        self.select_key(self.key);
+        Some(work)
     }
 
     /// The work in progress, while it is on screen and has something to tune.

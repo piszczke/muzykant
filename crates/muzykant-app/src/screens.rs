@@ -7,7 +7,7 @@ use crate::{
     state::{Form, Intent, Screen, State},
     theme,
     view::{card, child, keyboard_picker, text},
-    widgets,
+    widgets::{self, Offsets},
     work::Work,
 };
 use eframe::egui::{self, Color32, DragValue, Rect, ScrollArea, TextEdit, Ui, pos2, vec2};
@@ -130,20 +130,63 @@ pub fn guide_bar(
     }
 }
 
-pub fn summary(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
-    let Some(d) = &state.summary else { return };
+/// The keyboard and, in the same columns, the chart of offsets. Returns where they end.
+fn keys_and_chart(
+    ui: &mut Ui,
+    state: &State,
+    now: &Offsets,
+    before: Option<&Offsets>,
+    room_below: f32,
+) -> f32 {
     let area = ui.max_rect();
     let keys = Rect::from_min_size(
         pos2(area.left(), area.top() + theme::GAP),
         vec2(area.width(), widgets::KEYBOARD_HEIGHT),
     );
+    let range = state.map.keys;
+    widgets::keyboard(ui, keys, range, None, None, now);
+    let top = keys.bottom() + theme::GAP * 0.5;
+    let height = (area.bottom() - top - room_below).clamp(100.0, 300.0);
+    let chart = Rect::from_min_size(pos2(area.left(), top), vec2(area.width(), height));
+    widgets::offsets_chart(ui, chart, range, now, before);
+    chart.bottom()
+}
+
+pub fn outcome(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
+    let Some(o) = &state.outcome else { return };
+    let area = ui.max_rect();
+    let top = keys_and_chart(ui, state, &o.after, Some(&o.before), 260.0) + theme::GAP;
+    let place =
+        Rect::from_min_max(pos2(area.left(), top), pos2(area.right(), area.bottom() - theme::GAP));
+    card(ui, place, |ui| {
+        ui.label(text(i18n::OUTCOME_TITLE, theme::VALUE, theme::text()));
+        let share = |all: &Offsets| {
+            let known = all.iter().flatten().count();
+            let good = all.iter().flatten().filter(|c| c.abs() <= theme::TOLERANCE_CENTS).count();
+            good as f32 / known.max(1) as f32
+        };
+        let keys = o.after.iter().flatten().count();
+        let line = i18n::outcome(keys, share(&o.before), share(&o.after));
+        ui.label(text(line, theme::BODY, theme::text()));
+        widgets::chart_legend(ui, i18n::AFTER, i18n::BEFORE);
+        ui.add_space(theme::GAP);
+        ui.label(text(i18n::OUTCOME_HELP, theme::BODY, theme::muted()));
+        ui.add_space(theme::GAP);
+        if ui.button(i18n::MEASURE_AGAIN).clicked() {
+            intents.push(Intent::Show(Screen::Profile));
+        }
+    });
+}
+
+pub fn summary(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
+    let Some(d) = &state.summary else { return };
+    let area = ui.max_rect();
     let mut offsets = [None; KeyIndex::COUNT];
     for k in &d.keys {
         offsets[k.key.slot()] = Some(k.offset_cents);
     }
     let range = state.map.keys;
-    widgets::keyboard(ui, keys, range, None, None, &offsets);
-    let top = keys.bottom() + theme::GAP;
+    let top = keys_and_chart(ui, state, &offsets, None, 370.0) + theme::GAP;
     let middle = area.center().x;
     let bottom = area.bottom() - theme::GAP;
     let left = Rect::from_min_max(pos2(area.left(), top), pos2(middle - theme::GAP / 2.0, bottom));
