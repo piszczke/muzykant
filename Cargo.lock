@@ -2081,7 +2081,7 @@ dependencies = [
 
 [[package]]
 name = "muzykant-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2099,7 +2099,7 @@ dependencies = [
 
 [[package]]
 name = "muzykant-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2114,7 +2114,7 @@ dependencies = [
 
 [[package]]
 name = "muzykant-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "muzykant-synth",
  "proptest",
@@ -2125,7 +2125,7 @@ dependencies = [
 
 [[package]]
 name = "muzykant-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hound",
  "muzykant-core",
@@ -2139,7 +2139,7 @@ dependencies = [
 
 [[package]]
 name = "muzykant-synth"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "naga"
