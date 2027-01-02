@@ -133,7 +133,7 @@ impl Diagnosis {
     }
 }
 
-fn median(mut v: Vec<f64>) -> Option<f64> {
+pub(crate) fn median(mut v: Vec<f64>) -> Option<f64> {
     v.sort_by(f64::total_cmp);
     let n = v.len();
     (n > 0).then(|| (v[(n - 1) / 2] + v[n / 2]) / 2.0)

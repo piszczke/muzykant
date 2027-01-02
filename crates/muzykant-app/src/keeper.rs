@@ -1,10 +1,13 @@
 //! The only thread that touches the database, so that a slow disk never stops the picture.
 
 use muzykant_core::{
-    KeyIndex, Measurement, StringIndex, TargetCurve, diagnosis::Diagnosis, diagnosis::diagnose,
+    DSP_VERSION, KeyIndex, Measurement, StringIndex, TargetCurve,
+    diagnosis::{Diagnosis, diagnose},
+    drift::{Drift, Heard, drift},
 };
-use muzykant_store::{Action, Db, NewPiano, Piano, Report, RunKind, Settings, StoreError};
+use muzykant_store::{Action, Db, NewPiano, Piano, Report, Run, RunKind, Settings, StoreError};
 use std::{
+    collections::BTreeMap,
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, channel},
 };
@@ -62,6 +65,17 @@ pub enum Command {
     },
 }
 
+/// What happened to the piano between an earlier measurement and the diagnosis.
+#[derive(Clone, Debug)]
+pub struct Since {
+    pub days: i64,
+    /// Whole keys as they were: after the last tuning, or in an older diagnosis.
+    pub before: Vec<Heard>,
+    pub keys: Drift,
+    /// Strings measured one by one in the last two tunings. Only here can a string be named.
+    pub strings: Option<Drift>,
+}
+
 #[derive(Debug)]
 pub enum Reply {
     Pianos(Vec<Piano>),
@@ -76,10 +90,14 @@ pub enum Reply {
         string: Option<StringIndex>,
         reason: String,
     },
-    Finished(Box<Diagnosis>),
+    Finished {
+        diagnosis: Box<Diagnosis>,
+        since: Option<Box<Since>>,
+    },
     Prepared {
         piano: Box<Piano>,
         diagnosis: Box<Diagnosis>,
+        since: Option<Box<Since>>,
     },
     /// There is no finished diagnosis to tune from.
     NotDiagnosed,
@@ -208,7 +226,8 @@ fn obey(db: &mut Db, folder: &Path, command: Command) -> Result<Option<Reply>, S
                 Some(d) => {
                     db.save_curve(run, &d.curve)?;
                     db.finish_run(run)?;
-                    Some(Reply::Finished(Box::new(d)))
+                    let since = since(db, &piano, run, &d)?.map(Box::new);
+                    Some(Reply::Finished { diagnosis: Box::new(d), since })
                 }
                 None => Some(Reply::NothingToShow),
             }
@@ -217,7 +236,11 @@ fn obey(db: &mut Db, folder: &Path, command: Command) -> Result<Option<Reply>, S
             let piano = db.pianos()?.into_iter().find(|p| p.id == piano);
             let Some(piano) = piano else { return Ok(Some(Reply::NotDiagnosed)) };
             Some(match last_diagnosis(db, &piano)? {
-                Some((_, d)) => Reply::Prepared { piano: Box::new(piano), diagnosis: Box::new(d) },
+                Some((run, d)) => Reply::Prepared {
+                    since: since(db, &piano, run, &d)?.map(Box::new),
+                    piano: Box::new(piano),
+                    diagnosis: Box::new(d),
+                },
                 None => Reply::NotDiagnosed,
             })
         }
@@ -279,6 +302,80 @@ fn last_diagnosis(db: &Db, piano: &Piano) -> Result<Option<(i64, Diagnosis)>, St
     Ok(diagnose(&all, &piano.profile.map, run.a4_hz).map(|d| (run.id, d)))
 }
 
+/// Compares the diagnosis with what was known about each key before it.
+fn since(
+    db: &Db,
+    piano: &Piano,
+    run: i64,
+    diagnosis: &Diagnosis,
+) -> Result<Option<Since>, StoreError> {
+    let runs = db.runs(piano.id)?;
+    let Some(this) = runs.iter().find(|r| r.id == run) else { return Ok(None) };
+    let (mut before, mut last) = (BTreeMap::new(), None);
+    for r in runs.iter().filter(|r| r.id < run) {
+        if r.kind == RunKind::Diagnosis && r.finished_at.is_none() {
+            continue;
+        }
+        for s in db.strikes(r.id)? {
+            let m = s.measurement;
+            // Another version of the algorithm may read the same sound differently.
+            if m.dsp_version != DSP_VERSION {
+                continue;
+            }
+            last = Some(r.started_at);
+            if s.string.is_none() || piano.profile.map.strings(m.key) == 1 {
+                before.insert(m.key, m.f1_hz);
+            } else {
+                // One of its strings has been moved, so the old pitch of the key is history.
+                before.remove(&m.key);
+            }
+        }
+    }
+    let heard = |(key, f1_hz)| Heard { key, string: None, f1_hz };
+    let before: Vec<Heard> = before.into_iter().map(heard).collect();
+    let now: Vec<Heard> = diagnosis.keys.iter().map(|k| heard((k.key, k.f1_hz))).collect();
+    Ok(match (drift(&before, &now), last) {
+        (Some(keys), Some(last)) => {
+            let days = (this.started_at - last).max(0) / 86_400;
+            Some(Since { days, before, keys, strings: strings_since(db, &runs, run)? })
+        }
+        _ => None,
+    })
+}
+
+/// How the strings had moved between the end of one tuning and the beginning of the next.
+fn strings_since(db: &Db, runs: &[Run], until: i64) -> Result<Option<Drift>, StoreError> {
+    let (mut left, mut found) = (BTreeMap::new(), None);
+    for r in runs.iter().filter(|r| r.id < until && r.kind == RunKind::Fine) {
+        let actions = db.actions(r.id)?;
+        let mut first = BTreeMap::new();
+        for a in &actions {
+            if let Some(hz) = a.from_hz {
+                first.entry((a.key, a.string)).or_insert(hz);
+            }
+        }
+        let list = |all: &BTreeMap<(KeyIndex, StringIndex), f64>| -> Vec<Heard> {
+            let heard = |((key, string), hz): (&(KeyIndex, StringIndex), &f64)| Heard {
+                key: *key,
+                string: Some(*string),
+                f1_hz: *hz,
+            };
+            all.iter().map(heard).collect()
+        };
+        if !actions.is_empty() {
+            found = drift(&list(&left), &list(&first));
+        }
+        for a in &actions {
+            match (a.stopped, a.to_hz) {
+                (None, Some(hz)) => left.insert((a.key, a.string), hz),
+                // Nobody knows where the string was left.
+                _ => left.remove(&(a.key, a.string)),
+            };
+        }
+    }
+    Ok(found)
+}
+
 fn strikes_of(
     db: &Db,
     run: i64,
@@ -306,7 +403,7 @@ pub fn default_folder() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use muzykant_core::{Chorus, DSP_VERSION, StringMap, TargetCurve};
+    use muzykant_core::{Chorus, StringMap, TargetCurve, shift_cents, tuning::StopReason};
     use std::time::Duration;
 
     fn begin(k: &Keeper, id: Option<i64>, a4_hz: f64) -> (Box<Piano>, i64, usize, usize) {
@@ -366,9 +463,113 @@ mod tests {
         assert_eq!(begin(&k, Some(piano.id), 440.0), (piano.clone(), run, 2, 1));
         k.send(Command::Finish { piano: *piano.clone(), run });
         let finished = std::iter::from_fn(|| k.replies.recv_timeout(Duration::from_secs(10)).ok())
-            .find_map(|r| if let Reply::Finished(d) = r { Some(d) } else { None });
+            .find_map(|r| {
+                if let Reply::Finished { diagnosis, .. } = r { Some(diagnosis) } else { None }
+            });
         assert_eq!(finished.unwrap().keys.len(), 2);
         assert_ne!(begin(&k, Some(piano.id), 440.0).1, run, "a finished run is not reopened");
+    }
+
+    /// Keys 40 to 50, each string `cents` from the curve.
+    fn tune(db: &mut Db, piano: i64, from: impl Fn(u8, u8) -> f64) -> i64 {
+        let run = db.start_run(piano, RunKind::Fine, 440.0, "test").unwrap();
+        let curve = TargetCurve::typical(440.0);
+        for key in (40..=50).filter_map(KeyIndex::new) {
+            let target_hz = curve.f1_hz(key);
+            for string in (1..=3).filter_map(StringIndex::new) {
+                let from_hz = Some(shift_cents(target_hz, from(key.get(), string.get())));
+                let action = Action {
+                    key,
+                    string,
+                    target_hz,
+                    from_hz,
+                    to_hz: Some(target_hz),
+                    stopped: None,
+                };
+                db.add_action(run, &action).unwrap();
+                db.add_strike(run, Some(string), &reading(key, 0.0), 48_000, &[0.1]).unwrap();
+            }
+        }
+        run
+    }
+
+    fn reading(key: KeyIndex, cents: f64) -> Measurement {
+        let f1_hz = shift_cents(TargetCurve::typical(440.0).f1_hz(key), cents);
+        let chorus = Chorus { sounding: 3, pitches_hz: Vec::new(), resolution_cents: 0.0 };
+        let (b, partials) = (None, Vec::new());
+        let (uncertainty_cents, confidence, dsp_version) = (0.1, 0.9, DSP_VERSION);
+        Measurement { key, f1_hz, b, uncertainty_cents, confidence, partials, chorus, dsp_version }
+    }
+
+    fn measure(db: &mut Db, piano: i64, cents: impl Fn(u8) -> f64) -> i64 {
+        let run = db.start_run(piano, RunKind::Diagnosis, 440.0, "test").unwrap();
+        for key in KeyIndex::all() {
+            db.add_strike(run, None, &reading(key, cents(key.get())), 48_000, &[0.1]).unwrap();
+        }
+        db.finish_run(run).unwrap();
+        run
+    }
+
+    fn since_of(db: &Db, piano: &Piano) -> Option<Since> {
+        let (run, d) = last_diagnosis(db, piano).unwrap().unwrap();
+        since(db, piano, run, &d).unwrap()
+    }
+
+    #[test]
+    fn a_diagnosis_is_compared_with_the_last_known_state_of_each_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = Db::open(dir.path()).unwrap();
+        let profile = NewPiano {
+            name: "Salon".into(),
+            model: String::new(),
+            notes: String::new(),
+            a4_hz: 440.0,
+            map: StringMap::default(),
+        };
+        let piano = Piano { id: db.add_piano(&profile).unwrap(), profile };
+        measure(&mut db, piano.id, |_| -30.0);
+        assert!(since_of(&db, &piano).is_none(), "nothing came before");
+
+        let run = tune(&mut db, piano.id, |_, _| -30.0);
+        // Key 45 was heard as a whole after tuning; key 46 was not.
+        let whole = reading(KeyIndex::new(45).unwrap(), 0.0);
+        db.add_strike(run, None, &whole, 48_000, &[0.1]).unwrap();
+        measure(&mut db, piano.id, |k| if k == 45 || k == 70 { -42.0 } else { -32.0 });
+        let s = since_of(&db, &piano).unwrap();
+        let heard = |key| s.before.iter().find(|h| h.key.get() == key).map(|h| h.f1_hz);
+        assert_eq!(heard(45), Some(whole.f1_hz));
+        assert_eq!(heard(46), None, "its pitch before tuning says nothing now");
+        let fallen: Vec<_> = s.keys.fallen.iter().map(|f| (f.key.get(), f.string)).collect();
+        assert_eq!(fallen, [(45, None), (70, None)]);
+        assert!(s.strings.is_none(), "one tuning says nothing about strings");
+    }
+
+    #[test]
+    fn a_string_is_named_only_when_it_was_measured_alone_twice() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = Db::open(dir.path()).unwrap();
+        let profile = NewPiano {
+            name: "Salon".into(),
+            model: String::new(),
+            notes: String::new(),
+            a4_hz: 440.0,
+            map: StringMap::default(),
+        };
+        let piano = Piano { id: db.add_piano(&profile).unwrap(), profile };
+        let first = tune(&mut db, piano.id, |_, _| -30.0);
+        // After a stop nobody knows where the string was left.
+        let key = KeyIndex::new(44).unwrap();
+        let string = StringIndex::new(1).unwrap();
+        let (target_hz, from_hz) = (400.0, Some(390.0));
+        let stopped = Some(StopReason::NoResponse);
+        let stop = Action { key, string, target_hz, from_hz, to_hz: from_hz, stopped };
+        db.add_action(first, &stop).unwrap();
+        tune(&mut db, piano.id, |k, s| if s == 1 && (k == 42 || k == 44) { -14.0 } else { -1.0 });
+        let strings = strings_since(&db, &db.runs(piano.id).unwrap(), i64::MAX).unwrap().unwrap();
+        let fallen: Vec<_> =
+            strings.fallen.iter().map(|f| (f.key.get(), f.string.map(StringIndex::get))).collect();
+        assert_eq!(fallen, [(42, Some(1))]);
+        assert_eq!(strings.compared, 32);
     }
 
     #[test]

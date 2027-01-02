@@ -2,6 +2,7 @@
 
 use crate::{
     i18n,
+    keeper::Since,
     session::Session,
     signal::Cue,
     state::{Form, Intent, Screen, State},
@@ -186,7 +187,14 @@ pub fn summary(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
         offsets[k.key.slot()] = Some(k.offset_cents);
     }
     let range = state.map.keys;
-    let top = keys_and_chart(ui, state, &offsets, None, 370.0) + theme::GAP;
+    let before = state.since.as_ref().map(|s| {
+        let mut before = [None; KeyIndex::COUNT];
+        for h in &s.before {
+            before[h.key.slot()] = Some(d.curve.offset_cents(h.key, h.f1_hz));
+        }
+        before
+    });
+    let top = keys_and_chart(ui, state, &offsets, before.as_ref(), 370.0) + theme::GAP;
     let middle = area.center().x;
     let bottom = area.bottom() - theme::GAP;
     let left = Rect::from_min_max(pos2(area.left(), top), pos2(middle - theme::GAP / 2.0, bottom));
@@ -220,13 +228,17 @@ pub fn summary(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
         }
     });
     card(ui, right, |ui| {
-        ui.label(text(i18n::SUSPECTS, theme::VALUE, theme::text()));
-        if d.suspects.is_empty() {
-            ui.label(text(i18n::NO_SUSPECTS, theme::BODY, theme::muted()));
-        }
         let list = ui.available_rect_before_wrap();
         child(ui, list, |ui| {
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                if let Some(s) = &state.since {
+                    changes(ui, s);
+                    ui.add_space(theme::GAP);
+                }
+                ui.label(text(i18n::SUSPECTS, theme::VALUE, theme::text()));
+                if d.suspects.is_empty() {
+                    ui.label(text(i18n::NO_SUSPECTS, theme::BODY, theme::muted()));
+                }
                 for (key, why) in &d.suspects {
                     let line = format!("{}: {}", i18n::key_name(*key), i18n::suspicion(*why));
                     ui.label(text(line, theme::BODY, theme::text()));
@@ -234,6 +246,21 @@ pub fn summary(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
             });
         });
     });
+}
+
+/// What happened since the last time. A string is named only if it was heard alone.
+fn changes(ui: &mut Ui, s: &Since) {
+    ui.label(text(i18n::since(s.days), theme::VALUE, theme::text()));
+    widgets::chart_legend(ui, i18n::NOW, i18n::EARLIER);
+    ui.label(text(i18n::drifted(s.keys.median_cents), theme::BODY, theme::text()));
+    let strings = s.strings.iter().flat_map(|d| &d.fallen);
+    let mut any = false;
+    for f in s.keys.fallen.iter().chain(strings) {
+        ui.label(text(i18n::fallen(f), theme::BODY, theme::high()));
+        any = true;
+    }
+    let help = if any { i18n::FALLEN_HELP } else { i18n::NOTHING_FELL };
+    ui.label(text(help, theme::BODY, theme::muted()));
 }
 
 pub fn checklist(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {

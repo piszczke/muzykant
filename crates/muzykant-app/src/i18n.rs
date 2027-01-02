@@ -4,6 +4,7 @@ use crate::{signal::Cue, work::Check};
 use muzykant_core::{
     KeyIndex, KeyRange, Rejection, StringIndex,
     diagnosis::{Advice, Spread, Suspicion},
+    drift::Fallen,
     mic::{Fault, Fitness},
     tuning::StopReason,
 };
@@ -152,6 +153,35 @@ pub fn time_left(s: f64, in_full: bool) -> String {
         (h, min) => format!("{h} h {min} min"),
     };
     if in_full { format!("zostało ok. {time}") } else { format!("ok. {time}") }
+}
+
+pub const NOW: &str = "teraz";
+pub const EARLIER: &str = "przedtem";
+pub const NOTHING_FELL: &str = "Żaden klawisz nie spadł wyraźnie bardziej niż sąsiedzi.";
+pub const FALLEN_HELP: &str = "Kołek może nie trzymać. Przy całym klawiszu nie wiadomo, która to struna: pokaże to strojenie z klinami.";
+
+pub fn since(days: i64) -> String {
+    match days {
+        0 => "Od pomiaru z ostatniej doby".into(),
+        1 => "Od pomiaru sprzed 1 dnia".into(),
+        d => format!("Od pomiaru sprzed {d} dni"),
+    }
+}
+
+pub fn drifted(cents: f64) -> String {
+    format!("Całość zmieniła się o {} centa.", signed(cents, 1))
+}
+
+pub fn fallen(f: &Fallen) -> String {
+    let (own, around) = (number(-f.cents, 1), signed(f.around_cents, 1));
+    let key = key_name(f.key);
+    match f.string {
+        Some(s) => format!(
+            "{key}, struna {} od lewej: między strojeniami spadła o {own} centa, inne: {around}",
+            s.get()
+        ),
+        None => format!("{key}: spadł o {own} centa, sąsiedzi: {around}"),
+    }
 }
 
 pub const OUTCOME_TITLE: &str = "Po strojeniu";

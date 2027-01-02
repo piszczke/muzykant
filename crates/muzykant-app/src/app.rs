@@ -542,7 +542,8 @@ impl App {
                 self.state.notice = Some(i18n::not_saved(key, &reason));
                 self.follow_session();
             }
-            Reply::Finished(d) => {
+            Reply::Finished { diagnosis: d, since } => {
+                self.state.since = since;
                 self.state.curve = d.curve.clone();
                 for k in &d.keys {
                     self.state.offsets[k.key.slot()] = Some(k.offset_cents);
@@ -553,7 +554,8 @@ impl App {
                 self.state.select_key(self.state.key);
                 self.retarget();
             }
-            Reply::Prepared { piano, diagnosis } => {
+            Reply::Prepared { piano, diagnosis, since } => {
+                self.state.since = since;
                 self.state.form = Form::edit(&piano);
                 self.state.checks = Default::default();
                 self.state.notice = None;
