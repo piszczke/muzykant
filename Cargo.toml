@@ -34,6 +34,8 @@ serde = { version = "1.0", features = ["derive"] }
 # Readings must come back from the database bit for bit.
 serde_json = { version = "1.0", features = ["float_roundtrip"] }
 tempfile = "3"
+# Encryption comes from Windows. The default certificates have a licence we do not allow.
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
 thiserror = "2.0"
 # Build time only: icon and version information of the Windows programs.
 winresource = "0.1"

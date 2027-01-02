@@ -7,6 +7,7 @@ use crate::{
     microphone, pad, screens, staff,
     state::{Intent, Screen, State},
     theme,
+    update::Update,
     widgets::{self, Icon},
 };
 use eframe::egui::{
@@ -257,7 +258,13 @@ fn top_bar(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
         let playing = matches!(state.screen, Screen::Meter | Screen::Guide | Screen::Tune);
         if wide || !playing {
-            ui.label(text(i18n::APP, theme::TITLE, theme::text()));
+            let name = ui.label(text(i18n::APP, theme::TITLE, theme::text()));
+            if let Update::Newer(v) = &state.update {
+                // A dot that asks for nothing; the details are next to the diagnosis.
+                let at = name.rect.right_top() + vec2(4.0, 6.0);
+                ui.painter().circle_filled(at, 4.0, theme::in_flight());
+                name.on_hover_text(i18n::update_newer(&v.to_string()));
+            }
             ui.add_space(theme::GAP);
         }
         if !playing {

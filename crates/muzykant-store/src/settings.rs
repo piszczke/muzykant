@@ -21,6 +21,8 @@ pub struct Settings {
     pub light: bool,
     /// Tested microphones, the latest last.
     pub microphones: Vec<Tested>,
+    /// Ask GitHub for the newest version at the start. Off until the user agrees.
+    pub check_updates: bool,
 }
 
 /// Outcome of the test of one microphone.
@@ -41,6 +43,7 @@ impl Default for Settings {
             sounds: true,
             far: false,
             light: false,
+            check_updates: false,
             microphones: Vec::new(),
         }
     }
@@ -88,6 +91,7 @@ mod tests {
             sounds: false,
             far: true,
             light: true,
+            check_updates: true,
             microphones: vec![Tested { name: "a".into(), fit: true }],
         };
         s.save(dir.path()).unwrap();

@@ -658,6 +658,26 @@ pub fn reported(path: &str) -> String {
     format!("Zapisane. Do zgłoszenia dołącz ten plik i leżący obok plik .json: {path}")
 }
 
+pub const UPDATE_LOOK: &str = "Sprawdź nową wersję";
+pub const UPDATE_ALWAYS: &str = "sprawdzaj przy każdym starcie";
+pub const UPDATE_HELP: &str = "To jedyna chwila, gdy apka łączy się z siecią: pyta GitHub o numer ostatniego wydania. Niczego nie pobiera i nie wysyła danych o Tobie ani o pianinie.";
+pub const UPDATE_LOOKING: &str = "Pytam GitHub…";
+pub const UPDATE_LATEST: &str = "Masz najnowszą wersję.";
+pub const UPDATE_ODD_ANSWER: &str = "niezrozumiała odpowiedź";
+pub const UPDATE_ONLY_WINDOWS: &str = "wydania są tylko dla Windows";
+
+pub fn version(number: &str) -> String {
+    format!("Wersja {number}")
+}
+
+pub fn update_newer(number: &str) -> String {
+    format!("Jest nowa wersja {number}. Pobierz ją stąd: {}", crate::update::PAGE)
+}
+
+pub fn update_failed(why: &str) -> String {
+    format!("Nie udało się sprawdzić wersji: {why}")
+}
+
 pub const MIC_TEST: &str = "Test mikrofonu";
 pub const MIC_HELP: &str = "Laptopy i słuchawki często same poprawiają dźwięk pod rozmowy: tłumią szum i wyrównują głośność. Długi dźwięk struny biorą wtedy za szum i wyciszają. Zrób oba testy, każdy trwa 15 sekund. Najważniejszy jest kamerton.";
 pub const MIC_STOP: &str = "Przerwij";

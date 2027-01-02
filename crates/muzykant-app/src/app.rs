@@ -9,7 +9,9 @@ use crate::{
     signal::{Cue, Deaf},
     speaker::Speaker,
     state::{Form, Intent, Screen, State},
-    theme, view,
+    theme,
+    update::{self, Update},
+    view,
     work::Work,
 };
 use eframe::egui;
@@ -48,6 +50,7 @@ pub struct App {
     last_strike: Option<(Box<Report>, Vec<f32>)>,
     deaf: Deaf,
     started: Instant,
+    update: Option<Receiver<Update>>,
     frames: Option<FrameTimes>,
 }
 
@@ -67,13 +70,24 @@ impl App {
             last_strike: None,
             deaf: Deaf::default(),
             started: Instant::now(),
+            update: None,
             frames: options.show_frame_time.then(FrameTimes::default),
         };
         app.state.set_keyboard(settings.keyboard);
         app.state.settings = settings;
         app.state.microphones = input::microphones();
+        app.state.version = env!("MUZYKANT_VERSION").into();
+        if app.state.settings.check_updates {
+            app.look_for_update(ctx);
+        }
         app.start(ctx, options.source);
         app
+    }
+
+    fn look_for_update(&mut self, ctx: &egui::Context) {
+        let ctx = ctx.clone();
+        self.state.update = Update::Looking;
+        self.update = Some(update::look(self.state.version.clone(), move || ctx.request_repaint()));
     }
 
     fn start(&mut self, ctx: &egui::Context, source: Source) {
@@ -238,6 +252,7 @@ impl App {
                     Err(problem) => self.no_speaker(problem),
                 }
             }
+            Intent::LookForUpdate => return self.look_for_update(ctx),
             Intent::Report => {
                 if let Some((report, audio)) = self.last_strike.take() {
                     self.state.can_report = false;
@@ -597,6 +612,10 @@ impl eframe::App for App {
         let replies: Vec<_> = self.keeper.replies.try_iter().collect();
         for reply in replies {
             self.on_reply(&ctx, reply);
+        }
+        if let Some(update) = self.update.as_ref().and_then(|u| u.try_recv().ok()) {
+            self.state.update = update;
+            self.update = None;
         }
         // A pad steers the window that is in front, like a keyboard does.
         let in_front = ctx.input(|i| i.focused);

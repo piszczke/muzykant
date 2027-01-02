@@ -75,6 +75,12 @@ jobs:
         env:
           # One file that runs on a clean Windows, without the Visual C++ runtime.
           RUSTFLAGS: -C target-feature=+crt-static
+      # Real encryption and a real server. Not in a release, which must not wait for either.
+      - name: The question about a new version must get an answer
+        if: inputs.build != 'release'
+        run: cargo test --release --locked -p muzykant-app --lib update -- --include-ignored
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
       - name: Windows must know what these files are
         shell: pwsh
         run: |

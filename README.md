@@ -185,7 +185,7 @@ Fazy, protokół nagrań i progi są w [rozdziale 12 bazy wiedzy](docs/KNOWLEDGE
 
 Struny pianina są pod dużym naciągiem i mogą pęknąć. Zakładaj okulary ochronne. Jeśli wysokość nie zmienia się mimo kręcenia, przestań: to może być zły kołek. Instrument niższy o ok. pół tonu lub z rdzą na strunach niech najpierw obejrzy stroiciel.
 
-Apka nie łączy się z siecią i nie potrzebuje praw administratora. Co zapisuje, gdzie i jak zgłosić lukę: [`SECURITY.md`](SECURITY.md).
+Apka łączy się z siecią tylko wtedy, gdy każesz jej sprawdzić nową wersję, i nie potrzebuje praw administratora. Co zapisuje, gdzie i jak zgłosić lukę: [`SECURITY.md`](SECURITY.md).
 
 ## Współpraca
 

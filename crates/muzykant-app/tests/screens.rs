@@ -12,7 +12,9 @@ use muzykant_app::{
     session::Session,
     signal::Cue,
     state::{Form, Intent, Screen, State},
-    theme, view,
+    theme,
+    update::{Update, Version},
+    view,
     work::Work,
 };
 use muzykant_core::{
@@ -1058,4 +1060,31 @@ fn the_summary_says_what_has_fallen_since_the_last_time() {
     (since.keys.fallen, since.strings) = (Vec::new(), None);
     h.run();
     h.get_by_label(i18n::NOTHING_FELL);
+}
+
+#[test]
+fn a_new_version_is_looked_for_only_when_asked() {
+    let mut s = state(49);
+    assert!(!s.settings.check_updates, "no network without consent");
+    s.screen = Screen::Profile;
+    s.version = "0.2.0".into();
+    let mut h = window(s);
+    h.get_by_label(i18n::UPDATE_HELP);
+    h.get_by_label(i18n::UPDATE_LOOK).click();
+    h.run();
+    h.get_by_label(i18n::UPDATE_ALWAYS).click();
+    h.run();
+    assert_eq!(h.state().intents, [Intent::LookForUpdate, Intent::SaveSettings]);
+    assert!(h.state().state.settings.check_updates);
+
+    let newer = Version::parse("v0.3.0").unwrap();
+    h.state_mut().state.update = Update::Newer(newer);
+    h.run();
+    h.get_by_label(&i18n::update_newer("0.3.0"));
+    h.snapshot("new_version");
+    h.state_mut().state.update = Update::Looking;
+    h.run();
+    h.get_by_label(i18n::UPDATE_LOOK).click();
+    h.run();
+    assert_eq!(h.state().intents.len(), 2, "one question at a time");
 }
