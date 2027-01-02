@@ -92,6 +92,7 @@ Naukę zacznij od samouczka (klawisz `I`). Nie potrzebujesz pianina ani mikrofon
 |---|---|
 | `I` | samouczek |
 | `S` | ściąga o wybranym klawiszu |
+| `Z` | zły odczyt: zapisuje nagranie ostatniego uderzenia z opisem w folderze danych, w `zgloszenia` |
 | `F` | siatka częstotliwości na wodospadzie |
 | `P` | chowa i pokazuje pięciolinię; wodospad zajmuje jej miejsce |
 | strzałki | poprzedni i następny klawisz (poza strojeniem) |
@@ -106,7 +107,7 @@ Na Windows apką steruje też pad Xbox, więc nie trzeba dotykać komputera ani 
 | krzyżak | w lewo i w prawo: klawisz, w górę i w dół: oktawa; w formularzach: następne pole i zmiana liczby |
 | A | wybiera, a przy strojeniu potwierdza kliny |
 | B | wstecz |
-| X | przy strojeniu powtarza sygnał, w diagnozie cofa ostatni klawisz |
+| X | w mierniku zgłasza zły odczyt, przy strojeniu powtarza sygnał, w diagnozie cofa ostatni klawisz |
 | Y | ściąga, w diagnozie pomija klawisz, przy strojeniu strunę |
 | Menu | otwiera diagnozę, a po niej podsumowanie |
 

@@ -374,16 +374,20 @@ pub const USE_TEST_PIANO: &str = "Włącz pianino próbne";
 pub const END_TUTORIAL: &str = "Zaczynam";
 pub const CLOSE: &str = "Zamknij (Esc)";
 pub const SHORTCUTS_TITLE: &str = "Skróty";
-pub const SHORTCUTS: [(&str, &str); 10] = [
+pub const SHORTCUTS: [(&str, &str); 11] = [
     ("Strzałki", "poprzedni i następny klawisz, poza strojeniem"),
     ("S", "ściąga o wybranym klawiszu"),
     ("I", "samouczek"),
+    ("Z", "zgłasza zły odczyt"),
     ("F", "siatka częstotliwości"),
     ("P", "pokazuje i chowa pięciolinię"),
     ("Spacja", "potwierdzenie klinów przy strojeniu"),
     ("D", "sygnały dźwiękowe przy strojeniu"),
     ("Pedał", "przy strojeniu: prawy potwierdza, lewy powtarza sygnał"),
-    ("Pad Xbox", "krzyżak: klawisz lub oktawa, Y: ściąga, Menu: diagnoza, B: wstecz"),
+    (
+        "Pad Xbox",
+        "krzyżak: klawisz lub oktawa, X: zły odczyt, Y: ściąga, Menu: diagnoza, B: wstecz",
+    ),
     ("Pad przy strojeniu", "A: potwierdza, X: powtarza sygnał, Y: pomija strunę"),
 ];
 
@@ -571,6 +575,14 @@ pub const TUTORIAL_STEPS: [(&str, &str); 11] = [
 
 pub fn step_of(step: usize, steps: usize) -> String {
     format!("{step} z {steps}")
+}
+
+pub const REPORT: &str = "Zły odczyt (Z)";
+pub const REPORT_HELP: &str =
+    "Zapisuje na tym komputerze nagranie ostatniego uderzenia i to, co apka z niego odczytała.";
+
+pub fn reported(path: &str) -> String {
+    format!("Zapisane. Do zgłoszenia dołącz ten plik i leżący obok plik .json: {path}")
 }
 
 pub const MIC_TEST: &str = "Test mikrofonu";

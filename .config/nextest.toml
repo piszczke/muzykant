@@ -1,0 +1,9 @@
+# The whole app runs here in real time. Too many at once starve its sound thread, and a
+# reading comes too late, which looks like a fault of the app.
+[test-groups]
+real-time = { max-threads = 5 }
+
+[[profile.default.overrides]]
+filter = "binary(guided_run)"
+test-group = "real-time"
+threads-required = 2

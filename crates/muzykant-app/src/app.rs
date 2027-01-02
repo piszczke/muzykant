@@ -18,7 +18,7 @@ use muzykant_core::{
     mic,
     tuning::{Op, Order},
 };
-use muzykant_store::Piano;
+use muzykant_store::{Piano, Report};
 use std::{
     path::PathBuf,
     sync::{atomic::Ordering, mpsc::Receiver},
@@ -43,6 +43,8 @@ pub struct App {
     speaker: Speaker,
     pad: Receiver<pad::Signal>,
     last_cue: Option<Cue>,
+    /// The last strike as it was measured, and its sound.
+    last_strike: Option<(Box<Report>, Vec<f32>)>,
     deaf: Deaf,
     frames: Option<FrameTimes>,
 }
@@ -58,6 +60,7 @@ impl App {
             speaker: if options.silent { Speaker::muted() } else { Speaker::default() },
             pad: pad::listen(move || pressed.request_repaint()),
             last_cue: None,
+            last_strike: None,
             deaf: Deaf::default(),
             frames: options.show_frame_time.then(FrameTimes::default),
         };
@@ -228,6 +231,12 @@ impl App {
                     Err(problem) => self.no_speaker(problem),
                 }
             }
+            Intent::Report => {
+                if let Some((report, audio)) = self.last_strike.take() {
+                    self.state.can_report = false;
+                    self.keep(Command::Report { report, audio });
+                }
+            }
             Intent::RepeatSignal => {
                 if let Some(cue) = self.last_cue.filter(|_| self.state.settings.sounds) {
                     self.play(cue);
@@ -389,6 +398,20 @@ impl App {
             Event::Settled { .. } if self.deaf.is_own() => Event::Faded,
             other => other,
         };
+        if let Event::Settled { task, result, audio } = &event {
+            let report = Report {
+                app_version: env!("MUZYKANT_VERSION").into(),
+                device: self.state.source.label(),
+                key: task.key,
+                sounding: task.sounding,
+                target_hz: task.target_hz,
+                sample_rate,
+                measurement: result.clone().ok(),
+                rejection: result.as_ref().err().copied(),
+            };
+            self.last_strike = Some((Box::new(report), audio.clone()));
+            self.state.can_report = true;
+        }
         if self.state.tuned().is_some() {
             return self.on_tuning_event(event, sample_rate);
         }
@@ -532,6 +555,9 @@ impl App {
                 self.start_tuning(ctx, *piano, run, *curve, &done);
             }
             Reply::BadCurve => self.state.notice = Some(i18n::BAD_CURVE.into()),
+            Reply::Reported(path) => {
+                self.state.notice = Some(i18n::reported(&path.display().to_string()));
+            }
             Reply::NothingToShow => self.state.notice = Some(i18n::NOTHING_MEASURED.into()),
             Reply::Failed(reason) => self.state.notice = Some(i18n::store_failed(&reason)),
         }

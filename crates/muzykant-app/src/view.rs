@@ -90,6 +90,9 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
         } else {
             verdict(ui, state);
         }
+        if state.can_report {
+            report_button(ui, &mut intents);
+        }
     });
     card(ui, b, |ui| meter(ui, state));
     card(ui, c, |ui| chorus(ui, state));
@@ -359,6 +362,20 @@ fn verdict(ui: &mut Ui, state: &State) {
     ui.label(text(hint, theme::BODY, theme::MUTED));
 }
 
+/// In the corner of the card, where the reading in question is.
+fn report_button(ui: &mut Ui, intents: &mut Vec<Intent>) {
+    let corner = ui.max_rect();
+    let place = Rect::from_min_max(pos2(corner.left(), corner.bottom() - 30.0), corner.max);
+    child(ui, place, |ui| {
+        ui.with_layout(Layout::right_to_left(Align::Max), |ui| {
+            let name = text(i18n::REPORT, theme::SMALL, theme::MUTED);
+            if ui.small_button(name).on_hover_text(i18n::REPORT_HELP).clicked() {
+                intents.push(Intent::Report);
+            }
+        });
+    });
+}
+
 fn meter(ui: &mut Ui, state: &State) {
     let area = ui.max_rect();
     let reading = state.reading.as_ref();
@@ -463,6 +480,9 @@ fn keys_pressed(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
     }
     if pressed(egui::Key::S) {
         state.sheet = !state.sheet;
+    }
+    if pressed(egui::Key::Z) && state.can_report {
+        intents.push(Intent::Report);
     }
     if pressed(egui::Key::F) {
         state.grid = !state.grid;
