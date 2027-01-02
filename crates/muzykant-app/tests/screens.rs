@@ -646,7 +646,7 @@ fn a_pad_confirms_the_mutes_but_never_a_stop() {
     assert_eq!(h.state().intents, asked);
     // While a strike is awaited there is nothing to confirm, and the string must not change.
     h.state_mut().state.work.as_mut().unwrap().confirm();
-    pad(&mut h, &[Button::A, Button::Left, Button::Right, Button::Up, Button::Down, Button::Menu]);
+    pad(&mut h, &[Button::A, Button::Left, Button::Right, Button::Up, Button::Down]);
     assert_eq!(h.state().intents.len(), 3);
 
     let mut h = window(whole(&[-9.0, 0.0, 9.0]));
@@ -655,7 +655,7 @@ fn a_pad_confirms_the_mutes_but_never_a_stop() {
 
     let mut h = window(tuning(&[-12.0, -12.0, -12.0]));
     h.get_by_label(i18n::STOP);
-    pad(&mut h, &[Button::A, Button::Y, Button::B, Button::Menu]);
+    pad(&mut h, &[Button::A, Button::Y, Button::B]);
     assert!(h.state().intents.is_empty());
     pad(&mut h, &[Button::X]);
     assert_eq!(h.state().intents, [Intent::RepeatSignal]);
@@ -809,4 +809,55 @@ fn a_wrong_reading_can_be_reported_once_there_is_one() {
     h.run();
     pad(&mut h, &[Button::X]);
     assert_eq!(h.state().intents, [Intent::Report, Intent::Report, Intent::Report]);
+}
+
+#[test]
+fn the_far_view_shows_every_order_large() {
+    let mut h = window(tuning(&[-16.4, -12.0]));
+    pad(&mut h, &[Button::Menu]);
+    assert!(h.state().state.settings.far);
+    assert_eq!(h.state().intents, [Intent::SaveSettings]);
+    h.get_by_label(i18n::TIGHTEN);
+    h.snapshot("far_tighten");
+}
+
+fn far(strikes: &[f64]) -> Harness<'static, Window> {
+    let mut s = tuning(strikes);
+    s.settings.far = true;
+    window(s)
+}
+
+#[test]
+fn the_far_view_shows_a_stop() {
+    let mut h = far(&[-12.0, -12.0, -12.0]);
+    h.get_by_label(i18n::STOP);
+    h.snapshot("far_stop");
+}
+
+#[test]
+fn the_far_view_takes_confirmation_and_can_be_left() {
+    let mut h = far(&[0.2]);
+    h.get_by_label(i18n::MUTES_READY).click();
+    h.run();
+    assert_eq!(h.state().intents, [Intent::Confirm]);
+    h.snapshot("far_mutes");
+    h.key_press(Key::W);
+    h.run();
+    assert!(!h.state().state.settings.far);
+}
+
+#[test]
+fn the_far_view_fits_a_small_window_and_gives_way_to_the_tutorial() {
+    let mut s = whole(&[-9.0, 0.0, 9.0]);
+    s.settings.far = true;
+    s.notice = Some(i18n::NO_MICROPHONE.into());
+    let mut h = window(s);
+    h.set_size(vec2(900.0, 640.0));
+    h.run();
+    h.get_by_label(i18n::REDO_KEY);
+    h.get_by_label(i18n::NO_MICROPHONE);
+    h.snapshot("far_small");
+    h.key_press(Key::I);
+    h.run();
+    assert!(h.query_by_label(i18n::TUTORIAL_STEPS[0].0).is_some());
 }

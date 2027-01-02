@@ -15,11 +15,13 @@ pub struct Settings {
     pub staff_hidden: bool,
     /// Signals while tuning.
     pub sounds: bool,
+    /// Only the order and the needle while tuning, large enough to read from the piano.
+    pub far: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { keyboard: KeyRange::default(), staff_hidden: false, sounds: true }
+        Self { keyboard: KeyRange::default(), staff_hidden: false, sounds: true, far: false }
     }
 }
 
@@ -47,7 +49,12 @@ mod tests {
     fn settings_survive_and_damage_is_harmless() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Settings::load(dir.path()), Settings::default());
-        let s = Settings { keyboard: KeyRange::COMMON[1], staff_hidden: true, sounds: false };
+        let s = Settings {
+            keyboard: KeyRange::COMMON[1],
+            staff_hidden: true,
+            sounds: false,
+            far: true,
+        };
         s.save(dir.path()).unwrap();
         assert_eq!(Settings::load(dir.path()), s);
         // Written before there was anything else to choose.

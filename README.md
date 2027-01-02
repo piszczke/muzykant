@@ -98,6 +98,7 @@ Naukę zacznij od samouczka (klawisz `I`). Nie potrzebujesz pianina ani mikrofon
 | strzałki | poprzedni i następny klawisz (poza strojeniem) |
 | spacja | potwierdzenie klinów przy strojeniu |
 | `D` | włącza i wyłącza sygnały dźwiękowe przy strojeniu |
+| `W` | widok z daleka przy strojeniu: samo polecenie i igła na całym ekranie |
 | pedał do przewracania stron | przy strojeniu: prawy potwierdza kliny, lewy powtarza sygnał |
 
 Na Windows apką steruje też pad Xbox, więc nie trzeba dotykać komputera ani do niego podchodzić. Połącz go w ustawieniach Bluetooth systemu Windows. Przed strojeniem apka pokazuje, czy go widzi.
@@ -109,7 +110,7 @@ Na Windows apką steruje też pad Xbox, więc nie trzeba dotykać komputera ani 
 | B | wstecz |
 | X | w mierniku zgłasza zły odczyt, przy strojeniu powtarza sygnał, w diagnozie cofa ostatni klawisz |
 | Y | ściąga, w diagnozie pomija klawisz, przy strojeniu strunę |
-| Menu | otwiera diagnozę, a po niej podsumowanie |
+| Menu | otwiera diagnozę, a po niej podsumowanie; przy strojeniu włącza widok z daleka |
 
 Po STOP pad nie pozwala iść dalej: trzeba podejść, sprawdzić kołek i nacisnąć spację ([ADR 0011](docs/adr/0011-pad.md)). Z prawdziwym padem jeszcze tego nie sprawdzono.
 

@@ -50,6 +50,11 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     }
 
     let tuning = state.screen == Screen::Tune;
+    if tuning && state.settings.far && state.tutorial.is_none() && !state.sheet {
+        far(ui, below, state, &mut intents);
+        keys_pressed(ui, state, &mut intents);
+        return intents;
+    }
     let cards_height = if tuning {
         (full.height() * 0.36).clamp(280.0, 380.0)
     } else {
@@ -121,6 +126,17 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     };
     help::tutorial(ui, full, &places, state, &mut intents);
     intents
+}
+
+/// For someone who stands at the pins: the order on the whole screen, and the needle.
+fn far(ui: &mut Ui, area: Rect, state: &State, intents: &mut Vec<Intent>) {
+    let area = Rect::from_min_max(area.min, pos2(area.right(), area.bottom() - theme::GAP));
+    let split = area.top() + area.height() * 0.58;
+    let order = Rect::from_min_max(area.min, pos2(area.right(), split - theme::GAP));
+    card(ui, order, |ui| screens::action_far(ui, state, intents));
+    let below = Rect::from_min_max(pos2(area.left(), split), area.max);
+    card(ui, below, |ui| meter(ui, state));
+    notice(ui, below, state);
 }
 
 /// Common sizes and any other range.
@@ -243,6 +259,14 @@ fn top_bar(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
                 }
             }
             if state.screen == Screen::Tune {
+                let on = state.settings.far;
+                let button = ui.selectable_label(on, "W");
+                button.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, i18n::FAR)
+                });
+                if button.on_hover_text(i18n::FAR).clicked() {
+                    toggle_far(state, intents);
+                }
                 let on = state.settings.sounds;
                 let button = ui.selectable_label(on, "D");
                 button.widget_info(|| {
@@ -305,20 +329,25 @@ fn picture(ui: &mut Ui, rect: Rect, state: &mut State) -> (Rect, Rect) {
         widgets::frequency_grid(ui.painter(), &axis, fall);
     }
     widgets::pointer_readout(ui, &axis, rect, &state.spectrum, state.top_db);
+    notice(ui, fall, state);
+    (top, fall)
+}
+
+/// A problem, in the middle of this place.
+fn notice(ui: &Ui, over: Rect, state: &State) {
     if let Some(notice) = &state.notice {
         let p = ui.painter();
         let galley = p.layout(
             notice.clone(),
             theme::font(theme::BODY + 2.0),
             theme::TEXT,
-            rect.width() * 0.6,
+            over.width() * 0.6,
         );
-        let at = Align2::CENTER_CENTER.anchor_size(fall.center(), galley.size());
+        let at = Align2::CENTER_CENTER.anchor_size(over.center(), galley.size());
         p.rect_filled(at.expand(theme::CARD_PADDING), theme::RADIUS as f32, theme::PANEL);
         p.galley(at.min, galley, theme::TEXT);
         widgets::describe(ui, at, "notice", notice);
     }
-    (top, fall)
 }
 
 fn verdict(ui: &mut Ui, state: &State) {
@@ -417,6 +446,11 @@ fn chorus(ui: &mut Ui, state: &mut State) {
     child(ui, below, |ui| ui.label(text(line, theme::BODY, theme::TEXT)));
 }
 
+pub(crate) fn toggle_far(state: &mut State, intents: &mut Vec<Intent>) {
+    state.settings.far = !state.settings.far;
+    intents.push(Intent::SaveSettings);
+}
+
 fn toggle_sounds(state: &mut State, intents: &mut Vec<Intent>) {
     state.settings.sounds = !state.settings.sounds;
     intents.push(Intent::SaveSettings);
@@ -454,6 +488,9 @@ pub(crate) fn close_topmost(state: &mut State) {
 fn tuning_keys(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
     if struck(ui, &[egui::Key::D]) {
         toggle_sounds(state, intents);
+    }
+    if struck(ui, &[egui::Key::W]) {
+        toggle_far(state, intents);
     }
     if struck(ui, &PEDAL_BACK) {
         intents.push(Intent::RepeatSignal);

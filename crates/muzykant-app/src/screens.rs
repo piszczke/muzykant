@@ -11,7 +11,7 @@ use crate::{
     widgets,
     work::Work,
 };
-use eframe::egui::{self, DragValue, Rect, ScrollArea, TextEdit, Ui, pos2, vec2};
+use eframe::egui::{self, Color32, DragValue, Rect, ScrollArea, TextEdit, Ui, pos2, vec2};
 use muzykant_core::{
     KeyIndex,
     diagnosis::{Advice, Verdict},
@@ -308,45 +308,146 @@ pub fn tuning_bar(ui: &mut Ui, state: &State, work: &Work, intents: &mut Vec<Int
     }
 }
 
-/// The key with its mutes out. It names no string, because one microphone cannot tell.
-fn whole(ui: &mut Ui, state: &State, work: &Work, intents: &mut Vec<Intent>) {
-    let Some(key) = work.key() else { return };
-    ui.label(text(i18n::whole_title(key), theme::VALUE, theme::TEXT));
-    if let Some(check) = work.failed() {
-        ui.label(text(i18n::KEY_MOVED, theme::VERB, theme::HIGH));
-        ui.label(text(i18n::check(check), theme::VALUE, theme::TEXT));
-        ui.label(text(i18n::KEY_MOVED_HELP, theme::BODY, theme::MUTED));
-        if ui.button(i18n::REDO_KEY).clicked() {
-            intents.push(Intent::RedoKey);
-        }
-    } else if work.order().is_none() {
-        ui.label(text(i18n::MUTES_OUT, theme::ORDER, theme::TEXT));
-        ui.label(text(i18n::WHOLE_HELP, theme::BODY, theme::MUTED));
-        if ui.button(i18n::MUTES_ARE_OUT).clicked() {
-            intents.push(Intent::Confirm);
-        }
-    } else {
-        ui.label(text(i18n::STRIKE_ONLY, theme::ORDER, theme::TEXT));
-        ui.label(text(i18n::WHOLE_HELP, theme::BODY, theme::MUTED));
+/// What the card says, whatever its size.
+struct Card {
+    title: String,
+    verb: String,
+    verb_size: f32,
+    color: Color32,
+    /// How far, or why.
+    detail: Option<String>,
+    lines: Vec<(String, Color32)>,
+    button: Option<(&'static str, Intent)>,
+}
+
+impl Card {
+    fn new(title: String, verb: &str, color: Color32) -> Self {
+        let (detail, lines, button) = (None, Vec::new(), None);
+        Self { title, verb: verb.into(), verb_size: theme::ORDER, color, detail, lines, button }
     }
-    if let Some(r) = state.rejection.filter(|_| work.order().is_some()) {
-        ui.label(text(i18n::rejection(r), theme::BODY, theme::HIGH));
+
+    fn show(self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        if !self.title.is_empty() {
+            ui.label(text(self.title, theme::VALUE, theme::TEXT));
+        }
+        ui.label(text(self.verb, self.verb_size, self.color));
+        if let Some(detail) = self.detail {
+            ui.label(text(detail, theme::VALUE, theme::TEXT));
+        }
+        for (line, color) in self.lines {
+            ui.label(text(line, theme::BODY, color));
+        }
+        if let Some((name, intent)) = self.button
+            && ui.button(name).clicked()
+        {
+            intents.push(intent);
+        }
+    }
+
+    /// Readable from two metres. Long orders get smaller rather than wrapped, and a small
+    /// window makes everything smaller, so that the button is never cut off.
+    fn show_far(self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        let scale = (ui.available_height() / theme::FAR_HEIGHT).min(1.0);
+        let small = (theme::TITLE * scale).max(theme::BODY);
+        ui.label(text(self.title, theme::VERB * scale, theme::TEXT));
+        let font = theme::font(theme::FAR_ORDER);
+        let drawn = ui.painter().layout_no_wrap(self.verb.clone(), font, self.color);
+        let fits = (ui.available_width() / drawn.size().x).min(scale);
+        ui.label(text(self.verb, theme::FAR_ORDER * fits, self.color));
+        if let Some(detail) = self.detail {
+            ui.label(text(detail, theme::ORDER * scale, theme::TEXT));
+        }
+        for (line, color) in self.lines {
+            ui.label(text(line, small, color));
+        }
+        if let Some((name, intent)) = self.button
+            && ui.button(text(name, small, theme::TEXT)).clicked()
+        {
+            intents.push(intent);
+        }
     }
 }
 
+/// The key with its mutes out. It names no string, because one microphone cannot tell.
+fn whole(state: &State, work: &Work) -> Option<Card> {
+    let title = i18n::whole_title(work.key()?);
+    let mut card = if let Some(check) = work.failed() {
+        let mut card = Card::new(title, i18n::KEY_MOVED, theme::HIGH);
+        card.verb_size = theme::VERB;
+        card.detail = Some(i18n::check(check));
+        card.lines.push((i18n::KEY_MOVED_HELP.into(), theme::MUTED));
+        card.button = Some((i18n::REDO_KEY, Intent::RedoKey));
+        card
+    } else if work.order().is_none() {
+        let mut card = Card::new(title, i18n::MUTES_OUT, theme::TEXT);
+        card.lines.push((i18n::WHOLE_HELP.into(), theme::MUTED));
+        card.button = Some((i18n::MUTES_ARE_OUT, Intent::Confirm));
+        card
+    } else {
+        let mut card = Card::new(title, i18n::STRIKE_ONLY, theme::TEXT);
+        card.lines.push((i18n::WHOLE_HELP.into(), theme::MUTED));
+        card
+    };
+    if let Some(r) = state.rejection.filter(|_| work.order().is_some()) {
+        card.lines.push((i18n::rejection(r).into(), theme::HIGH));
+    }
+    Some(card)
+}
+
 /// One order at a time, readable with both hands on the lever.
-pub fn action(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
-    let Some(work) = &state.work else { return };
+fn card_of(state: &State) -> Option<Card> {
+    let work = state.work.as_ref()?;
     if work.is_whole() {
-        return whole(ui, state, work, intents);
+        return whole(state, work);
     }
     let Some(task) = work.task() else {
-        ui.label(text(i18n::TUNING_DONE, theme::VERB, theme::IN_TUNE));
-        ui.label(text(i18n::TUNING_DONE_HELP, theme::BODY, theme::TEXT));
-        return;
+        let mut card = Card::new(String::new(), i18n::TUNING_DONE, theme::IN_TUNE);
+        card.verb_size = theme::VERB;
+        card.lines.push((i18n::TUNING_DONE_HELP.into(), theme::TEXT));
+        return Some(card);
     };
     let title = i18n::card_title(task.key, task.string, task.of);
-    ui.label(text(title, theme::VALUE, theme::TEXT));
+    let mut card = match work.order() {
+        None => {
+            let alone = task.of == 1 || work.is_on_strip();
+            let verb = if alone { i18n::PUT_LEVER } else { i18n::SET_MUTES };
+            let mut card = Card::new(title, verb, theme::TEXT);
+            card.button = Some((i18n::MUTES_READY, Intent::Confirm));
+            card
+        }
+        Some(Order::Strike | Order::Done) => Card::new(title, i18n::STRIKE_ONLY, theme::TEXT),
+        Some(Order::Hold { strikes_left }) => {
+            let mut card = Card::new(title, i18n::STRIKE_FIRMLY, theme::IN_TUNE);
+            card.detail = Some(i18n::hold(strikes_left));
+            card.lines.push((i18n::HOLD_HELP.into(), theme::TEXT));
+            card
+        }
+        Some(Order::Turn { op, step_cents, left_cents }) => {
+            let (verb, color) = match op {
+                Op::Tighten => (i18n::TIGHTEN, theme::LOW),
+                Op::Loosen => (i18n::LOOSEN, theme::HIGH),
+            };
+            let mut card = Card::new(title, verb, color);
+            card.detail = Some(i18n::step(step_cents, left_cents));
+            card.lines.push((i18n::THEN_STRIKE.into(), theme::TEXT));
+            card
+        }
+        Some(Order::Stop(reason)) => {
+            let mut card = Card::new(title, i18n::STOP, theme::STOP);
+            card.detail = Some(i18n::stop_reason(reason).into());
+            card.button = Some((i18n::PIN_CHECKED, Intent::Confirm));
+            return Some(card);
+        }
+    };
+    if let Some(cents) = work.slipped_cents().filter(|_| work.order().is_some()) {
+        card.lines.push((i18n::slipped(cents), theme::HIGH));
+    }
+    if let Some(check) = work.passed() {
+        card.lines.push((i18n::key_passed(check), theme::IN_TUNE));
+    }
+    if let Some(r) = state.rejection.filter(|_| work.order().is_some()) {
+        card.lines.push((i18n::rejection(r).into(), theme::HIGH));
+    }
     let mutes = if work.is_on_strip() {
         i18n::ON_STRIP.into()
     } else {
@@ -354,55 +455,18 @@ pub fn action(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
         if work.strip_comes_out() { format!("{} {mutes}", i18n::STRIP_OUT) } else { mutes }
     };
     let goal = if work.is_unison() { i18n::TO_UNISON } else { i18n::TO_CURVE };
-    let (verb, color, detail, button) = match work.order() {
-        None => {
-            let verb =
-                if task.of == 1 || work.is_on_strip() { i18n::PUT_LEVER } else { i18n::SET_MUTES };
-            (verb, theme::TEXT, None, Some(i18n::MUTES_READY))
-        }
-        Some(Order::Strike | Order::Done) => (i18n::STRIKE_ONLY, theme::TEXT, None, None),
-        Some(Order::Hold { strikes_left }) => {
-            (i18n::STRIKE_FIRMLY, theme::IN_TUNE, Some(i18n::hold(strikes_left)), None)
-        }
-        Some(Order::Turn { op, step_cents, left_cents }) => {
-            let (verb, color) = match op {
-                Op::Tighten => (i18n::TIGHTEN, theme::LOW),
-                Op::Loosen => (i18n::LOOSEN, theme::HIGH),
-            };
-            (verb, color, Some(i18n::step(step_cents, left_cents)), None)
-        }
-        Some(Order::Stop(reason)) => {
-            let why = i18n::stop_reason(reason).to_owned();
-            ui.label(text(i18n::STOP, theme::ORDER, theme::STOP));
-            ui.label(text(why, theme::VALUE, theme::TEXT));
-            if ui.button(i18n::PIN_CHECKED).clicked() {
-                intents.push(Intent::Confirm);
-            }
-            return;
-        }
-    };
-    ui.label(text(verb, theme::ORDER, color));
-    if let Some(detail) = detail {
-        ui.label(text(detail, theme::VALUE, theme::TEXT));
-        let then = match work.order() {
-            Some(Order::Hold { .. }) => i18n::HOLD_HELP,
-            _ => i18n::THEN_STRIKE,
-        };
-        ui.label(text(then, theme::BODY, theme::TEXT));
+    card.lines.push((format!("{mutes} {goal}"), theme::MUTED));
+    Some(card)
+}
+
+pub fn action(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
+    if let Some(card) = card_of(state) {
+        card.show(ui, intents);
     }
-    if let Some(cents) = work.slipped_cents().filter(|_| work.order().is_some()) {
-        ui.label(text(i18n::slipped(cents), theme::BODY, theme::HIGH));
-    }
-    if let Some(check) = work.passed() {
-        ui.label(text(i18n::key_passed(check), theme::BODY, theme::IN_TUNE));
-    }
-    if let Some(r) = state.rejection.filter(|_| work.order().is_some()) {
-        ui.label(text(i18n::rejection(r), theme::BODY, theme::HIGH));
-    }
-    ui.label(text(format!("{mutes} {goal}"), theme::BODY, theme::MUTED));
-    if let Some(button) = button
-        && ui.button(button).clicked()
-    {
-        intents.push(Intent::Confirm);
+}
+
+pub fn action_far(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
+    if let Some(card) = card_of(state) {
+        card.show_far(ui, intents);
     }
 }
