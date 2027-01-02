@@ -4,6 +4,7 @@ use crate::{
     engine::{Event, Probe, Report, Row, Task},
     i18n,
     input::Source,
+    keeper::Since,
     pace::Pace,
     pad,
     session::Session,
@@ -155,6 +156,8 @@ pub struct State {
     /// Last key saved in this session and its offset.
     pub last_saved: Option<(KeyIndex, f64)>,
     pub summary: Option<Box<Diagnosis>>,
+    /// The same piano some time before.
+    pub since: Option<Box<Since>>,
     pub pace: Pace,
     /// What is to be tuned; chosen before the work begins.
     pub job: Job,
@@ -249,6 +252,7 @@ impl State {
             session: None,
             last_saved: None,
             summary: None,
+            since: None,
             pace: Pace::default(),
             job: Job::default(),
             checks: Default::default(),

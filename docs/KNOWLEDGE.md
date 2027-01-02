@@ -257,7 +257,7 @@ Stan w kodzie (etap 4):
 
 **Gdy działa strojenie**
 
-- Wykrywanie kołków, które nie trzymają: ta sama struna opada między runami.
+- Wykrywanie kołków, które nie trzymają (`muzykant-core::drift`): klawisz, który spadł o ponad 5 centów bardziej niż sąsiedzi od ostatniego strojenia lub diagnozy. Całe pianino zmienia się z wilgotnością, więc liczy się różnica względem mediany okolicy (±6 klawiszy). Strunę apka wskazuje tylko wtedy, gdy w dwóch strojeniach była mierzona sama. Próg 5 centów nie jest sprawdzony na prawdziwym pianinie.
 - Zapas przy przejściu zgrubnym uczony z własnych runów (3.6).
 - Wykrywanie fałszywych dudnień: pojedyncza, wyciszona po bokach struna i tak faluje, czyli wada struny lub mostka, nie stroju.
 - Temperacje historyczne (Werckmeister III, Vallotti, Kirnberger) i A4 od 415 do 442.

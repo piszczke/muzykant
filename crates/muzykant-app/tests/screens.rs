@@ -7,6 +7,7 @@ use muzykant_app::{
     engine::{Event, Probe, ROWS_PER_S, Report, Row, Task},
     i18n,
     input::Source,
+    keeper::Since,
     pad::Button,
     session::Session,
     signal::Cue,
@@ -18,6 +19,7 @@ use muzykant_core::{
     KeyIndex, Measurement, Meter, MeterEvent, Request, StringIndex, TargetCurve,
     diagnosis::{Diagnosis, diagnose},
     display::{SpectrumRows, Zoom},
+    drift::{Drift, Fallen, Heard, drift},
     job::{Job, Scope},
     mic::{Fault, Fitness, ForkReport, SpeakerReport},
     shift_cents,
@@ -1028,4 +1030,32 @@ fn the_summary_fits_a_small_window() {
     h.get_by_label(i18n::TUNING).click();
     h.run();
     assert_eq!(h.state().intents, [Intent::PrepareTuning]);
+}
+
+#[test]
+fn the_summary_says_what_has_fallen_since_the_last_time() {
+    let mut s = state(49);
+    s.screen = Screen::Summary;
+    let d = diagnosis();
+    let heard = |f1_hz, key| Heard { key, string: None, f1_hz };
+    let now: Vec<_> = d.keys.iter().map(|k| heard(k.f1_hz, k.key)).collect();
+    let before: Vec<_> = d
+        .keys
+        .iter()
+        .map(|k| heard(shift_cents(k.f1_hz, if k.key.get() == 52 { 11.0 } else { 1.5 }), k.key))
+        .collect();
+    let keys = drift(&before, &now).unwrap();
+    let (key, string) = (KeyIndex::A4, StringIndex::new(1));
+    let fallen = vec![Fallen { key, string, cents: -8.2, around_cents: -0.6 }];
+    let strings = Some(Drift { compared: 30, median_cents: -0.6, fallen });
+    s.since = Some(Box::new(Since { days: 12, before, keys, strings }));
+    s.summary = Some(d);
+    let mut h = window(s);
+    h.get_by_label_contains("struna 1 od lewej");
+    h.get_by_label(i18n::FALLEN_HELP);
+    h.snapshot("summary_since");
+    let since = h.state_mut().state.since.as_mut().unwrap();
+    (since.keys.fallen, since.strings) = (Vec::new(), None);
+    h.run();
+    h.get_by_label(i18n::NOTHING_FELL);
 }

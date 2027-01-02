@@ -3,6 +3,7 @@
 pub mod curve;
 pub mod diagnosis;
 pub mod display;
+pub mod drift;
 pub mod heard;
 pub mod inharmonicity;
 pub mod job;
