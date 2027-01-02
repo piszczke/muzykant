@@ -93,6 +93,7 @@ Naukę zacznij od samouczka (klawisz `I`). Nie potrzebujesz pianina ani mikrofon
 | `I` | samouczek |
 | `S` | ściąga o wybranym klawiszu |
 | `Z` | zły odczyt: zapisuje nagranie ostatniego uderzenia z opisem w folderze danych, w `zgloszenia` |
+| `M` | jasny motyw do pracy w dzień albo ciemny |
 | `F` | siatka częstotliwości na wodospadzie |
 | `P` | chowa i pokazuje pięciolinię; wodospad zajmuje jej miejsce |
 | strzałki | poprzedni i następny klawisz (poza strojeniem) |

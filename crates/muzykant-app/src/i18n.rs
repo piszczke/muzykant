@@ -376,6 +376,7 @@ pub fn stop_reason(reason: StopReason) -> &'static str {
 
 pub const HEARD_NOTHING: &str = "cisza";
 pub const HEARD: &str = "Słychać teraz";
+pub const LIGHT: (&str, &str) = ("Jasny", "Jasny motyw");
 pub const SHEET: (&str, &str) = ("Ściąga", "Ściąga");
 pub const TUTORIAL: (&str, &str) = ("Samouczek", "Samouczek");
 pub const KEYBOARD: &str = "Klawiatura";
@@ -388,11 +389,12 @@ pub const USE_TEST_PIANO: &str = "Włącz pianino próbne";
 pub const END_TUTORIAL: &str = "Zaczynam";
 pub const CLOSE: &str = "Zamknij (Esc)";
 pub const SHORTCUTS_TITLE: &str = "Skróty";
-pub const SHORTCUTS: [(&str, &str); 12] = [
+pub const SHORTCUTS: [(&str, &str); 13] = [
     ("Strzałki", "poprzedni i następny klawisz, poza strojeniem"),
     ("S", "ściąga o wybranym klawiszu"),
     ("I", "samouczek"),
     ("Z", "zgłasza zły odczyt"),
+    ("M", "jasny lub ciemny motyw"),
     ("F", "siatka częstotliwości"),
     ("P", "pokazuje i chowa pięciolinię"),
     ("Spacja", "potwierdzenie klinów przy strojeniu"),

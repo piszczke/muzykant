@@ -138,7 +138,7 @@ impl Sheet {
     }
 
     fn lines(&self, p: &Painter, right: f32) {
-        let stroke = Stroke::new(1.0, theme::MUTED.gamma_multiply(0.55));
+        let stroke = Stroke::new(1.0, theme::muted().gamma_multiply(0.55));
         for step in LINES {
             let y = self.y(step as f32);
             p.line_segment([pos2(self.rect.left(), y), pos2(right, y)], stroke);
@@ -178,17 +178,17 @@ impl Sheet {
             (0.5, -3.0),
             (-1.6, -4.6),
         ];
-        let stroke = Stroke::new((self.unit * 0.42).max(1.4), theme::TEXT);
+        let stroke = Stroke::new((self.unit * 0.42).max(1.4), theme::text());
         let at = |line: f32, (dx, dy): (f32, f32)| pos2(x + dx * self.unit, self.y(line + dy));
         for (line, points) in [(39.0, &TREBLE[..]), (31.0, &BASS[..])] {
             let points: Vec<Pos2> = points.iter().map(|d| at(line, *d)).collect();
             p.add(Shape::line(smooth(&points), stroke));
         }
         let dot = self.unit * 0.5;
-        p.circle_filled(at(39.0, (-0.6, -4.0)), dot * 1.2, theme::TEXT);
-        p.circle_filled(at(31.0, (-1.0, 0.1)), dot * 1.3, theme::TEXT);
+        p.circle_filled(at(39.0, (-0.6, -4.0)), dot * 1.2, theme::text());
+        p.circle_filled(at(31.0, (-1.0, 0.1)), dot * 1.3, theme::text());
         for dy in [1.0, -1.0] {
-            p.circle_filled(at(31.0, (2.8, dy)), dot * 0.8, theme::TEXT);
+            p.circle_filled(at(31.0, (2.8, dy)), dot * 0.8, theme::text());
         }
     }
 
@@ -196,7 +196,7 @@ impl Sheet {
         let (step, _) = place(key);
         let y = self.y(step as f32);
         let r = vec2(self.unit * 1.25, self.unit * 0.95);
-        let ledger = Stroke::new(1.0, theme::MUTED);
+        let ledger = Stroke::new(1.0, theme::muted());
         let extra = (LOWEST..=HIGHEST).filter(|s| {
             s % 2 != 0
                 && ((*s < LINES[0] && *s >= step)
@@ -247,15 +247,15 @@ fn smooth(points: &[Pos2]) -> Vec<Pos2> {
 pub fn note(p: &Painter, rect: Rect, key: KeyIndex) {
     let sheet = Sheet::new(rect);
     sheet.lines(p, rect.right());
-    sheet.head(p, rect.center().x + sheet.unit * 3.0, key, theme::SPECTRUM_LINE);
+    sheet.head(p, rect.center().x + sheet.unit * 3.0, key, theme::spectrum_line());
 }
 
 /// Width kept for the name of the note on the right.
 const NAME: f32 = 250.0;
 
 pub fn flight(p: &Painter, rect: Rect, f: &Flight) {
-    p.rect_filled(rect, theme::RADIUS as f32, theme::PANEL);
-    let border = Stroke::new(1.0, theme::LINE);
+    p.rect_filled(rect, theme::RADIUS as f32, theme::panel());
+    let border = Stroke::new(1.0, theme::line());
     p.rect_stroke(rect, theme::RADIUS as f32, border, StrokeKind::Inside);
     let inner = rect.shrink2(vec2(theme::CARD_PADDING, 6.0));
     let sheet = Sheet::new(inner);
@@ -269,7 +269,7 @@ pub fn flight(p: &Painter, rect: Rect, f: &Flight) {
     let mut label_from = f32::MIN;
     for n in &f.notes {
         let (from, to) = (x(n.from), x(n.to).max(start));
-        let color = theme::SPECTRUM_LINE.gamma_multiply(0.25 + 0.65 * age(to));
+        let color = theme::spectrum_line().gamma_multiply(0.25 + 0.65 * age(to));
         let y = sheet.y(place(n.key).0 as f32);
         let bar = Rect::from_min_max(
             pos2(from.max(start), y - sheet.unit * 0.3),
@@ -284,7 +284,7 @@ pub fn flight(p: &Painter, rect: Rect, f: &Flight) {
             let at = pos2(from, inner.bottom() + 2.0);
             let name = i18n::key_name(n.key);
             let font = theme::font(theme::SMALL);
-            let drawn = p.text(at, Align2::CENTER_BOTTOM, name, font, theme::MUTED);
+            let drawn = p.text(at, Align2::CENTER_BOTTOM, name, font, theme::muted());
             label_from = drawn.right() + drawn.width() * 0.5 + 8.0;
         }
     }
@@ -295,20 +295,20 @@ pub fn flight(p: &Painter, rect: Rect, f: &Flight) {
     for pair in points.windows(2) {
         if let [Some(a), Some(b)] = pair {
             let fresh = age(b.x).powi(3);
-            let color = theme::mix(theme::PANEL, theme::IN_FLIGHT, 0.12 + 0.8 * fresh);
+            let color = theme::mix(theme::panel(), theme::in_flight(), 0.12 + 0.8 * fresh);
             p.line_segment([*a, *b], Stroke::new(1.0 + 3.0 * fresh, color));
         }
     }
     let ball = pos2(now, sheet.y(f.ball));
     let shine = if f.sounding.is_some() { 1.0 } else { 0.3 };
     for (r, alpha) in [(4.2, 0.10), (3.0, 0.18), (2.1, 0.35)] {
-        p.circle_filled(ball, sheet.unit * r, theme::IN_FLIGHT.gamma_multiply(alpha * shine));
+        p.circle_filled(ball, sheet.unit * r, theme::in_flight().gamma_multiply(alpha * shine));
     }
-    p.circle_filled(ball, sheet.unit * 1.5, theme::IN_FLIGHT.gamma_multiply(0.4 + 0.6 * shine));
+    p.circle_filled(ball, sheet.unit * 1.5, theme::in_flight().gamma_multiply(0.4 + 0.6 * shine));
     p.circle_filled(
         ball - vec2(0.5, 0.5) * sheet.unit,
         sheet.unit * 0.45,
-        theme::TEXT.gamma_multiply(shine),
+        theme::text().gamma_multiply(shine),
     );
 
     let left = now + sheet.unit * 6.0;
@@ -316,14 +316,14 @@ pub fn flight(p: &Painter, rect: Rect, f: &Flight) {
     let write = |y: f32, s: &str, size: f32, color: Color32| {
         p.text(pos2(left, y), Align2::LEFT_CENTER, s, theme::font(size), color);
     };
-    write(middle - 42.0, i18n::HEARD, theme::SMALL, theme::MUTED);
+    write(middle - 42.0, i18n::HEARD, theme::SMALL, theme::muted());
     if let Some(key) = f.sounding {
-        write(middle - 8.0, &i18n::key_name(key), theme::VERB, theme::TEXT);
-        write(middle + 30.0, &i18n::heard_key(key), theme::SMALL, theme::MUTED);
+        write(middle - 8.0, &i18n::key_name(key), theme::VERB, theme::text());
+        write(middle + 30.0, &i18n::heard_key(key), theme::SMALL, theme::muted());
         let shift = i18n::octave_shift(place(key).1);
-        write(middle + 48.0, shift, theme::SMALL, theme::MUTED);
+        write(middle + 48.0, shift, theme::SMALL, theme::muted());
     } else {
-        write(middle - 8.0, i18n::HEARD_NOTHING, theme::VALUE, theme::MUTED);
+        write(middle - 8.0, i18n::HEARD_NOTHING, theme::VALUE, theme::muted());
     }
 }
 

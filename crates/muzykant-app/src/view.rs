@@ -23,8 +23,14 @@ const SPECTRUM: f32 = 130.0;
 
 pub fn show(ui: &mut Ui, state: &mut State) -> Vec<Intent> {
     let mut intents = Vec::new();
+    if theme::follow(ui.ctx(), state.settings.light) {
+        // Painted in the old colours.
+        state.waterfall.clear();
+        state.zoom.clear();
+        ui.ctx().request_repaint();
+    }
     let full = ui.max_rect();
-    ui.painter().rect_filled(full, 0.0, theme::BACKGROUND);
+    ui.painter().rect_filled(full, 0.0, theme::background());
     pad::act(ui, state, &mut intents);
     let area = full.shrink2(vec2(theme::MARGIN, 0.0));
     let header = Rect::from_min_size(area.min, vec2(area.width(), HEADER));
@@ -139,9 +145,9 @@ fn progress(ui: &Ui, header: Rect, state: &State) {
     let top = header.bottom() - 3.0;
     let line = Rect::from_min_max(pos2(header.left(), top), header.max);
     let p = ui.painter();
-    p.rect_filled(line, 1.5, theme::LINE);
+    p.rect_filled(line, 1.5, theme::line());
     let behind = Rect::from_min_size(line.min, vec2(line.width() * part, line.height()));
-    p.rect_filled(behind, 1.5, theme::IN_FLIGHT);
+    p.rect_filled(behind, 1.5, theme::in_flight());
     widgets::describe(ui, line, "progress", &i18n::percent(part));
 }
 
@@ -157,6 +163,18 @@ fn far(ui: &mut Ui, area: Rect, state: &State, intents: &mut Vec<Intent>) {
     let below = Rect::from_min_max(pos2(area.left(), split), area.max);
     card(ui, below, |ui| meter(ui, state));
     notice(ui, below, state);
+}
+
+/// A long name is cut, because it must not push everything else aside.
+fn fixed_width<R>(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let spacing = ui.spacing();
+    let size = vec2(width, spacing.interact_size.y + 2.0 * spacing.button_padding.y);
+    let layout = Layout::left_to_right(Align::Center);
+    ui.allocate_ui_with_layout(size, layout, |ui| {
+        ui.set_max_width(width);
+        add(ui)
+    })
+    .inner
 }
 
 /// Common sizes and any other range.
@@ -179,7 +197,7 @@ pub(crate) fn keyboard_picker(
                 }
             }
             ui.separator();
-            ui.label(text(i18n::KEYBOARD_CUSTOM, theme::BODY, theme::MUTED));
+            ui.label(text(i18n::KEYBOARD_CUSTOM, theme::BODY, theme::muted()));
             let (mut first, mut last) = (keys.first().get(), keys.last().get());
             for (value, what) in
                 [(&mut first, i18n::KEYBOARD_FIRST), (&mut last, i18n::KEYBOARD_LAST)]
@@ -188,7 +206,7 @@ pub(crate) fn keyboard_picker(
                     let range = 1..=KeyIndex::LAST.get();
                     let field = ui.add(DragValue::new(value).range(range).speed(0.1));
                     let name = i18n::from_key(what, *value);
-                    let label = ui.label(text(name, theme::BODY, theme::TEXT));
+                    let label = ui.label(text(name, theme::BODY, theme::text()));
                     field.labelled_by(label.id);
                 });
             }
@@ -217,8 +235,8 @@ fn columns<const N: usize>(rect: Rect, shares: [f32; N]) -> [Rect; N] {
 
 pub(crate) fn card(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui)) {
     let radius = CornerRadius::same(theme::RADIUS);
-    ui.painter().rect_filled(rect, radius, theme::PANEL);
-    let border = Stroke::new(1.0, theme::LINE);
+    ui.painter().rect_filled(rect, radius, theme::panel());
+    let border = Stroke::new(1.0, theme::line());
     ui.painter().rect_stroke(rect, radius, border, StrokeKind::Inside);
     child(ui, rect.shrink(theme::CARD_PADDING), add);
 }
@@ -235,7 +253,7 @@ fn top_bar(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
         let playing = matches!(state.screen, Screen::Meter | Screen::Guide | Screen::Tune);
         if wide || !playing {
-            ui.label(text(i18n::APP, theme::TITLE, theme::TEXT));
+            ui.label(text(i18n::APP, theme::TITLE, theme::text()));
             ui.add_space(theme::GAP);
         }
         if !playing {
@@ -266,7 +284,7 @@ fn top_bar(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
         if strings > 1 && state.screen == Screen::Meter {
             ui.add_space(theme::GAP);
             if wide {
-                ui.label(text(i18n::SOUNDING, theme::BODY, theme::MUTED));
+                ui.label(text(i18n::SOUNDING, theme::BODY, theme::muted()));
             }
             for n in 1..=strings {
                 let button = ui.selectable_label(state.sounding == n, n.to_string());
@@ -282,10 +300,10 @@ fn top_bar(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
 }
 
 fn right_side(ui: &mut Ui, state: &mut State, wide: bool, intents: &mut Vec<Intent>) {
-    let width = if wide { 190.0 } else { 130.0 };
-    let picker = source_picker(ui, state, width, intents);
+    let width = if wide { 190.0 } else { 115.0 };
+    let picker = fixed_width(ui, width, |ui| source_picker(ui, state, width, intents));
     if wide {
-        let label = ui.label(text(i18n::INPUT, theme::BODY, theme::MUTED));
+        let label = ui.label(text(i18n::INPUT, theme::BODY, theme::muted()));
         picker.clone().labelled_by(label.id);
     }
     picker.widget_info(|| {
@@ -296,7 +314,7 @@ fn right_side(ui: &mut Ui, state: &mut State, wide: bool, intents: &mut Vec<Inte
     picker.on_hover_text(i18n::INPUT);
     if state.screen == Screen::Meter {
         let mut keys = state.map.keys;
-        let picker = keyboard_picker(ui, "keyboard", width, &mut keys);
+        let picker = fixed_width(ui, width, |ui| keyboard_picker(ui, "keyboard", width, &mut keys));
         picker.on_hover_text(i18n::KEYBOARD);
         if keys != state.map.keys {
             intents.push(Intent::SetKeyboard(keys));
@@ -308,6 +326,11 @@ fn right_side(ui: &mut Ui, state: &mut State, wide: bool, intents: &mut Vec<Inte
     if icon_button(ui, Icon::Sheet, i18n::SHEET, "S", Some(state.sheet)) {
         state.sheet = !state.sheet;
     }
+    if state.screen == Screen::Meter
+        && icon_button(ui, Icon::Light, i18n::LIGHT, "M", Some(state.settings.light))
+    {
+        toggle_light(state, intents);
+    }
     if state.screen == Screen::Tune {
         if icon_button(ui, Icon::Far, i18n::FAR, "W", Some(state.settings.far)) {
             toggle_far(state, intents);
@@ -317,10 +340,10 @@ fn right_side(ui: &mut Ui, state: &mut State, wide: bool, intents: &mut Vec<Inte
         }
     }
     if let Some(ms) = state.frame_p95_ms {
-        ui.label(text(i18n::frame_time(ms), theme::SMALL, theme::MUTED));
+        ui.label(text(i18n::frame_time(ms), theme::SMALL, theme::muted()));
     }
     if state.dropouts > 0 {
-        ui.label(text(i18n::dropouts(state.dropouts), theme::SMALL, theme::HIGH));
+        ui.label(text(i18n::dropouts(state.dropouts), theme::SMALL, theme::high()));
     }
 }
 
@@ -333,7 +356,7 @@ fn icon_button(
     on: Option<bool>,
 ) -> bool {
     let font = theme::font(theme::CAPTION);
-    let width = ui.painter().layout_no_wrap(name.into(), font.clone(), theme::TEXT).size().x;
+    let width = ui.painter().layout_no_wrap(name.into(), font.clone(), theme::text()).size().x;
     let (rect, button) =
         ui.allocate_exact_size(vec2(width.max(36.0) + 12.0, 44.0), egui::Sense::click());
     let on_now = on == Some(true);
@@ -349,7 +372,7 @@ fn icon_button(
     if button.has_focus() {
         p.rect_stroke(rect, visuals.corner_radius, visuals.bg_stroke, StrokeKind::Inside);
     }
-    let color = if on_now || button.hovered() { theme::TEXT } else { theme::MUTED };
+    let color = if on_now || button.hovered() { theme::text() } else { theme::muted() };
     widgets::icon(p, pos2(rect.center().x, rect.top() + 15.0), icon, color);
     let at = pos2(rect.center().x, rect.bottom() - 4.0);
     p.text(at, Align2::CENTER_BOTTOM, name, font, color);
@@ -404,12 +427,12 @@ fn notice(ui: &Ui, over: Rect, state: &State) {
         let galley = p.layout(
             notice.clone(),
             theme::font(theme::BODY + 2.0),
-            theme::TEXT,
+            theme::text(),
             over.width() * 0.6,
         );
         let at = Align2::CENTER_CENTER.anchor_size(over.center(), galley.size());
-        p.rect_filled(at.expand(theme::CARD_PADDING), theme::RADIUS as f32, theme::PANEL);
-        p.galley(at.min, galley, theme::TEXT);
+        p.rect_filled(at.expand(theme::CARD_PADDING), theme::RADIUS as f32, theme::panel());
+        p.galley(at.min, galley, theme::text());
         widgets::describe(ui, at, "notice", notice);
     }
 }
@@ -418,10 +441,10 @@ fn verdict(ui: &mut Ui, state: &State) {
     if state.screen == Screen::Guide
         && state.session.as_ref().is_some_and(|s| s.current().is_none())
     {
-        ui.label(text(i18n::ALL_DONE, theme::VALUE, theme::IN_TUNE));
+        ui.label(text(i18n::ALL_DONE, theme::VALUE, theme::in_tune()));
         return;
     }
-    ui.label(text(i18n::key_name(state.key), theme::VALUE, theme::TEXT));
+    ui.label(text(i18n::key_name(state.key), theme::VALUE, theme::text()));
     let fresh = state.reading.as_ref().filter(|r| !r.stale);
     let old = state.reading.as_ref().filter(|r| r.stale);
     if let Some(r) = fresh.or(old) {
@@ -434,16 +457,16 @@ fn verdict(ui: &mut Ui, state: &State) {
             _ => None,
         };
         let (verb, color, cents) = match (apart, in_tune, r.cents < 0.0) {
-            (Some(c), ..) => (i18n::STRINGS_APART, theme::HIGH, c),
+            (Some(c), ..) => (i18n::STRINGS_APART, theme::high(), c),
             (_, true, _) => (i18n::IN_TUNE, color, r.cents),
             (_, _, true) => (i18n::TOO_LOW, color, r.cents),
             _ => (i18n::TOO_HIGH, color, r.cents),
         };
         ui.label(text(verb, theme::VERB, dim(color)));
-        ui.label(text(i18n::by_cents(cents), theme::VALUE, dim(theme::TEXT)));
+        ui.label(text(i18n::by_cents(cents), theme::VALUE, dim(theme::text())));
     } else {
         let verb = if state.rejection.is_some() { i18n::NO_READING } else { i18n::STRIKE_KEY };
-        ui.label(text(verb, theme::VERB, theme::TEXT));
+        ui.label(text(verb, theme::VERB, theme::text()));
     }
     let hint = match state.rejection {
         Some(r) => i18n::rejection(r),
@@ -452,7 +475,7 @@ fn verdict(ui: &mut Ui, state: &State) {
         None if state.curve.measured_keys == 0 => i18n::TYPICAL_CURVE,
         None => i18n::OWN_CURVE,
     };
-    ui.label(text(hint, theme::BODY, theme::MUTED));
+    ui.label(text(hint, theme::BODY, theme::muted()));
 }
 
 /// Small buttons out of the way: for the reading above them and for the virtual piano.
@@ -461,7 +484,7 @@ fn corner(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
     let place = Rect::from_min_max(pos2(corner.left(), corner.bottom() - 30.0), corner.max);
     child(ui, place, |ui| {
         ui.with_layout(Layout::right_to_left(Align::Max), |ui| {
-            let name = text(i18n::REPORT, theme::SMALL, theme::MUTED);
+            let name = text(i18n::REPORT, theme::SMALL, theme::muted());
             if state.can_report && ui.small_button(name).on_hover_text(i18n::REPORT_HELP).clicked()
             {
                 intents.push(Intent::Report);
@@ -487,13 +510,13 @@ fn meter(ui: &mut Ui, state: &State) {
     widgets::needle(ui.painter(), dial, &state.needle, theme::TOLERANCE_CENTS, opacity);
     widgets::strobe(ui.painter(), strobe, state.strobe_phase, opacity);
     let value = reading.map_or(i18n::NO_READING.into(), |r| i18n::hz_and_cents(r.hz, r.cents));
-    let color = if opacity > 0.4 { theme::TEXT } else { theme::MUTED };
+    let color = if opacity > 0.4 { theme::text() } else { theme::muted() };
     ui.painter().text(label, Align2::CENTER_CENTER, &value, theme::font(theme::BODY + 1.0), color);
     widgets::describe(ui, area, "meter", &value);
 }
 
 fn chorus(ui: &mut Ui, state: &mut State) {
-    ui.label(text(i18n::CHORUS, theme::BODY, theme::MUTED));
+    ui.label(text(i18n::CHORUS, theme::BODY, theme::muted()));
     let (mut marks, mut line) = (Vec::new(), String::new());
     if let Some(m) = &state.settled {
         let c = &m.chorus;
@@ -513,11 +536,16 @@ fn chorus(ui: &mut Ui, state: &mut State) {
     let picture = Rect::from_min_max(area.min, pos2(area.right(), area.bottom() - 34.0));
     widgets::zoom(ui, picture, &mut state.zoom, &marks);
     let below = Rect::from_min_max(pos2(area.left(), picture.bottom() + 12.0), area.max);
-    child(ui, below, |ui| ui.label(text(line, theme::BODY, theme::TEXT)));
+    child(ui, below, |ui| ui.label(text(line, theme::BODY, theme::text())));
 }
 
 pub(crate) fn toggle_far(state: &mut State, intents: &mut Vec<Intent>) {
     state.settings.far = !state.settings.far;
+    intents.push(Intent::SaveSettings);
+}
+
+fn toggle_light(state: &mut State, intents: &mut Vec<Intent>) {
+    state.settings.light = !state.settings.light;
     intents.push(Intent::SaveSettings);
 }
 
@@ -590,6 +618,9 @@ fn keys_pressed(ui: &Ui, state: &mut State, intents: &mut Vec<Intent>) {
     }
     if pressed(egui::Key::Z) && state.can_report {
         intents.push(Intent::Report);
+    }
+    if pressed(egui::Key::M) {
+        toggle_light(state, intents);
     }
     if pressed(egui::Key::F) {
         state.grid = !state.grid;

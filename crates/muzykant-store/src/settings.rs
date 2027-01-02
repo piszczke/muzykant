@@ -17,11 +17,19 @@ pub struct Settings {
     pub sounds: bool,
     /// Only the order and the needle while tuning, large enough to read from the piano.
     pub far: bool,
+    /// For daylight.
+    pub light: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { keyboard: KeyRange::default(), staff_hidden: false, sounds: true, far: false }
+        Self {
+            keyboard: KeyRange::default(),
+            staff_hidden: false,
+            sounds: true,
+            far: false,
+            light: false,
+        }
     }
 }
 
@@ -54,6 +62,7 @@ mod tests {
             staff_hidden: true,
             sounds: false,
             far: true,
+            light: true,
         };
         s.save(dir.path()).unwrap();
         assert_eq!(Settings::load(dir.path()), s);

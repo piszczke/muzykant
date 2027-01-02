@@ -41,7 +41,7 @@ impl Waterfall {
 
     /// Newest row at the top, falling down. `across` is the visible part of the width.
     pub fn show(&mut self, ui: &Ui, rect: Rect, across: (f32, f32)) {
-        let blank = || ColorImage::filled([self.columns, self.rows], theme::BACKGROUND);
+        let blank = || ColorImage::filled([self.columns, self.rows], theme::background());
         let options = TextureOptions::LINEAR;
         let texture =
             self.texture.get_or_insert_with(|| ui.ctx().load_texture(self.name, blank(), options));
@@ -82,7 +82,7 @@ impl Waterfall {
 }
 
 pub fn spectrum(p: &Painter, rect: Rect, levels: &[f32]) {
-    p.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, theme::LINE));
+    p.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, theme::line()));
     let step = rect.width() / levels.len() as f32;
     let at = |i: usize, v: f32| {
         pos2(rect.left() + (i as f32 + 0.5) * step, rect.bottom() - v * rect.height())
@@ -92,7 +92,7 @@ pub fn spectrum(p: &Painter, rect: Rect, levels: &[f32]) {
         p.line_segment([at(i, 0.0), at(i, *v)], Stroke::new(step.max(1.0), color));
     }
     let line = levels.iter().enumerate().map(|(i, v)| at(i, *v)).collect();
-    p.add(Shape::line(line, Stroke::new(1.5, theme::SPECTRUM_LINE)));
+    p.add(Shape::line(line, Stroke::new(1.5, theme::spectrum_line())));
 }
 
 /// Frequency across the picture: every column of sound lies over its key.
@@ -137,7 +137,7 @@ impl Axis {
 fn tag(p: &Painter, at: Pos2, anchor: Align2, s: String, color: Color32) {
     let galley = p.layout_no_wrap(s, theme::font(theme::SMALL - 1.0), color);
     let r = anchor.anchor_size(at, galley.size());
-    p.rect_filled(r.expand2(vec2(3.0, 0.0)), 3.0, theme::BACKGROUND.gamma_multiply(0.75));
+    p.rect_filled(r.expand2(vec2(3.0, 0.0)), 3.0, theme::background().gamma_multiply(0.75));
     p.galley(r.min, galley, color);
 }
 
@@ -148,12 +148,12 @@ pub fn db_scale(p: &Painter, rect: Rect, top_db: f32) {
     while db > top_db - RANGE_DB {
         let labelled = (db as i32) % 20 == 0;
         let alpha = if labelled { 0.35 } else { 0.15 };
-        let line = Stroke::new(1.0, theme::MUTED.gamma_multiply(alpha));
+        let line = Stroke::new(1.0, theme::muted().gamma_multiply(alpha));
         p.line_segment([pos2(rect.left(), y(db)), pos2(rect.right(), y(db))], line);
         // Not where half of the text would be cut off.
         if labelled && y(db) > rect.top() + 6.0 && y(db) < rect.bottom() - 6.0 {
             let at = pos2(rect.left() + 4.0, y(db));
-            tag(p, at, Align2::LEFT_CENTER, i18n::db(f64::from(db)), theme::TEXT);
+            tag(p, at, Align2::LEFT_CENTER, i18n::db(f64::from(db)), theme::text());
         }
         db -= 10.0;
     }
@@ -165,14 +165,14 @@ pub fn frequency_grid(p: &Painter, axis: &Axis, rect: Rect) {
         if x < rect.left() + 18.0 || x > rect.right() - 18.0 {
             continue;
         }
-        let line = Stroke::new(1.0, theme::TEXT.gamma_multiply(0.22));
+        let line = Stroke::new(1.0, theme::text().gamma_multiply(0.22));
         p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], line);
         tag(
             p,
             pos2(x, rect.bottom() - 9.0),
             Align2::CENTER_CENTER,
             i18n::hz_label(hz),
-            theme::TEXT,
+            theme::text(),
         );
     }
 }
@@ -187,20 +187,21 @@ pub fn pointer_readout(ui: &Ui, axis: &Axis, rect: Rect, levels: &[f32], top_db:
     let db = top_db - (1.0 - level) * RANGE_DB;
     let key = KeyIndex::new((column / COLUMNS_PER_KEY) as u8 + 1);
     let p = ui.painter();
-    let line = Stroke::new(1.0, theme::IN_FLIGHT.gamma_multiply(0.8));
+    let line = Stroke::new(1.0, theme::in_flight().gamma_multiply(0.8));
     p.line_segment([pos2(at.x, rect.top()), pos2(at.x, rect.bottom())], line);
     let (anchor, dx) = if at.x > rect.center().x {
         (Align2::RIGHT_BOTTOM, -10.0)
     } else {
         (Align2::LEFT_BOTTOM, 10.0)
     };
-    tag(p, at + vec2(dx, -4.0), anchor, i18n::under_pointer(hz, key, f64::from(db)), theme::TEXT);
+    tag(p, at + vec2(dx, -4.0), anchor, i18n::under_pointer(hz, key, f64::from(db)), theme::text());
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
     Sound,
     Far,
+    Light,
     Sheet,
     Tutorial,
 }
@@ -225,6 +226,13 @@ pub fn icon(p: &Painter, centre: Pos2, icon: Icon, color: Color32) {
         Icon::Far => {
             for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
                 line(vec![at(x * 3.5, y * 6.5), at(x * 8.5, y * 6.5), at(x * 8.5, y * 2.5)]);
+            }
+        }
+        Icon::Light => {
+            p.circle_stroke(centre, 3.5, pen);
+            for i in 0..8 {
+                let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+                line(vec![at(cos * 6.0, sin * 6.0), at(cos * 8.5, sin * 8.5)]);
             }
         }
         Icon::Sheet => {
@@ -269,7 +277,7 @@ pub fn keyboard(
         let black = is_black(key);
         let height = if black { full * 0.64 } else { full };
         let r = Rect::from_min_size(pos2(x + 0.75, rect.top()), vec2(width - 1.5, height));
-        p.rect_filled(r, 2.0, if black { theme::BLACK_KEY } else { theme::WHITE_KEY });
+        p.rect_filled(r, 2.0, if black { theme::black_key() } else { theme::white_key() });
         if let Some(cents) = offsets[key.slot()] {
             let foot = Rect::from_min_max(pos2(r.left(), r.bottom() - 16.0), r.max);
             p.rect_filled(foot, 2.0, theme::offset_shade(cents, theme::TOLERANCE_CENTS));
@@ -280,12 +288,12 @@ pub fn keyboard(
                 let c = foot.center().x;
                 p.line_segment(
                     [pos2(c - half, y), pos2(c + half, y)],
-                    Stroke::new(2.0, theme::BACKGROUND),
+                    Stroke::new(2.0, theme::background()),
                 );
             }
         }
         if Some(key) == heard {
-            p.circle_filled(pos2(r.center().x, r.top() + 7.0), 4.0, theme::IN_FLIGHT);
+            p.circle_filled(pos2(r.center().x, r.top() + 7.0), 4.0, theme::in_flight());
         }
         if Some(key) == current {
             chosen = r;
@@ -296,12 +304,12 @@ pub fn keyboard(
                 Align2::CENTER_CENTER,
                 i18n::key_name(key),
                 theme::font(theme::SMALL - 1.0),
-                theme::MUTED,
+                theme::muted(),
             );
         }
     }
     // Last, so that the neighbours do not cover it.
-    let ring = Stroke::new(2.0, theme::TEXT);
+    let ring = Stroke::new(2.0, theme::text());
     p.rect_stroke(chosen.expand(1.5), 3.0, ring, StrokeKind::Outside);
     let at = |r: &Response| {
         let slot = ((r.interact_pointer_pos()?.x - rect.left()) / width).floor();
@@ -370,11 +378,11 @@ pub fn needle(p: &Painter, rect: Rect, needle: &Needle, tolerance: f64, opacity:
         let cents = f64::from(i) / 25.0 * range;
         let big = i % 5 == 0;
         let color = if cents.abs() <= tolerance + 1e-9 {
-            theme::IN_TUNE
+            theme::in_tune()
         } else if big {
-            theme::TEXT
+            theme::text()
         } else {
-            theme::MUTED.gamma_multiply(0.5)
+            theme::muted().gamma_multiply(0.5)
         };
         let (len, width) = if big { (16.0, 2.0) } else { (9.0, 1.2) };
         p.line_segment([at(cents, radius), at(cents, radius - len)], Stroke::new(width, color));
@@ -384,12 +392,12 @@ pub fn needle(p: &Painter, rect: Rect, needle: &Needle, tolerance: f64, opacity:
                 Align2::CENTER_CENTER,
                 i18n::signed(cents, 0),
                 theme::font(theme::SMALL),
-                theme::MUTED,
+                theme::muted(),
             );
         }
     }
     if needle.target.is_none() {
-        p.circle_filled(centre, 7.0, theme::LINE);
+        p.circle_filled(centre, 7.0, theme::line());
         return;
     }
     let shown = needle.position.clamp(-range, range);
@@ -401,12 +409,12 @@ pub fn needle(p: &Painter, rect: Rect, needle: &Needle, tolerance: f64, opacity:
 /// Stripes that drift right when sharp, left when flat, and stand still on target.
 pub fn strobe(p: &Painter, rect: Rect, phase: f32, opacity: f32) {
     let p = p.with_clip_rect(rect);
-    p.rect_filled(rect, 3.0, theme::BACKGROUND);
+    p.rect_filled(rect, 3.0, theme::background());
     let period = rect.width() / 8.0;
     for i in -1..=8 {
         let x = rect.left() + (i as f32 + phase.rem_euclid(1.0)) * period;
         let r = Rect::from_min_size(pos2(x, rect.top()), vec2(period * 0.5, rect.height()));
-        p.rect_filled(r, 0.0, theme::MUTED.gamma_multiply(0.6 * opacity));
+        p.rect_filled(r, 0.0, theme::muted().gamma_multiply(0.6 * opacity));
     }
 }
 
@@ -414,9 +422,9 @@ pub fn strobe(p: &Painter, rect: Rect, phase: f32, opacity: f32) {
 pub fn zoom(ui: &Ui, rect: Rect, picture: &mut Waterfall, strings_cents: &[f64]) {
     picture.show(ui, rect, (0.0, 1.0));
     let p = ui.painter();
-    p.rect_stroke(rect, 2.0, Stroke::new(1.0, theme::LINE), StrokeKind::Outside);
+    p.rect_stroke(rect, 2.0, Stroke::new(1.0, theme::line()), StrokeKind::Outside);
     let x = |cents: f64| rect.center().x + (cents / 50.0) as f32 * rect.width() * 0.5;
-    let target = Stroke::new(1.5, theme::IN_TUNE.gamma_multiply(0.8));
+    let target = Stroke::new(1.5, theme::in_tune().gamma_multiply(0.8));
     p.line_segment([pos2(x(0.0), rect.top()), pos2(x(0.0), rect.bottom())], target);
     for c in strings_cents.iter().filter(|c| c.abs() <= 50.0) {
         let tip = pos2(x(*c), rect.bottom() + 2.0);

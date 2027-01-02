@@ -13,23 +13,23 @@ use muzykant_core::mic::{Fault, Fitness, ForkReport, SCALE_HZ, SpeakerReport, fi
 pub fn show(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         ui.add_space(theme::GAP);
-        ui.label(text(i18n::MIC_TEST, theme::VALUE, theme::TEXT));
-        ui.label(text(i18n::MIC_HELP, theme::BODY, theme::MUTED));
+        ui.label(text(i18n::MIC_TEST, theme::VALUE, theme::text()));
+        ui.label(text(i18n::MIC_HELP, theme::BODY, theme::muted()));
         ui.add_space(theme::GAP);
         ui.horizontal(|ui| {
             let picker = source_picker(ui, state, 190.0, intents);
-            let label = ui.label(text(i18n::INPUT, theme::BODY, theme::TEXT));
+            let label = ui.label(text(i18n::INPUT, theme::BODY, theme::text()));
             picker.labelled_by(label.id);
         });
         if let Some(notice) = &state.notice {
-            ui.label(text(notice, theme::BODY, theme::HIGH));
+            ui.label(text(notice, theme::BODY, theme::high()));
         }
         ui.add_space(theme::GAP);
         let verdict = fitness(state.mic.speaker.as_ref(), state.mic.fork.as_ref());
         let color = match verdict {
-            Fitness::Good | Fitness::SpeakerInDoubt => theme::IN_TUNE,
-            Fitness::Bad => theme::STOP,
-            Fitness::NeedsSpeaker | Fitness::NeedsFork => theme::TEXT,
+            Fitness::Good | Fitness::SpeakerInDoubt => theme::in_tune(),
+            Fitness::Bad => theme::stop(),
+            Fitness::NeedsSpeaker | Fitness::NeedsFork => theme::text(),
         };
         ui.label(text(i18n::mic_fitness(verdict), theme::VALUE, color));
         ui.add_space(theme::GAP);
@@ -42,19 +42,19 @@ pub fn show(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
             sides[1].vertical(|ui| fork(ui, state, intents));
         });
         ui.add_space(theme::GAP * 1.5);
-        ui.label(text(i18n::MIC_FIX, theme::BODY, theme::MUTED));
+        ui.label(text(i18n::MIC_FIX, theme::BODY, theme::muted()));
     });
 }
 
 fn speaker(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
-    ui.label(text(i18n::MIC_SPEAKER, theme::VALUE, theme::TEXT));
-    ui.label(text(i18n::MIC_SPEAKER_HELP, theme::BODY, theme::MUTED));
+    ui.label(text(i18n::MIC_SPEAKER, theme::VALUE, theme::text()));
+    ui.label(text(i18n::MIC_SPEAKER_HELP, theme::BODY, theme::muted()));
     let on = matches!(state.mic.running, Some((Probe::Speaker, _)));
     start(ui, state, on, i18n::MIC_SPEAKER_START, Probe::Speaker, intents);
     if let (Some(report), false) = (&state.mic.speaker, on) {
         faults(ui, &report.faults, false);
         for line in speaker_lines(report) {
-            ui.label(text(line, theme::BODY, theme::TEXT));
+            ui.label(text(line, theme::BODY, theme::text()));
         }
     }
 }
@@ -78,8 +78,8 @@ fn speaker_lines(r: &SpeakerReport) -> Vec<String> {
 }
 
 fn fork(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
-    ui.label(text(i18n::MIC_FORK, theme::VALUE, theme::TEXT));
-    ui.label(text(i18n::MIC_FORK_HELP, theme::BODY, theme::MUTED));
+    ui.label(text(i18n::MIC_FORK, theme::VALUE, theme::text()));
+    ui.label(text(i18n::MIC_FORK_HELP, theme::BODY, theme::muted()));
     let on = matches!(state.mic.running, Some((Probe::Fork(_), _)));
     ui.horizontal(|ui| {
         let hz = DragValue::new(&mut state.mic.fork_hz)
@@ -88,14 +88,14 @@ fn fork(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
             .custom_formatter(|v, _| i18n::number(v, 1))
             .custom_parser(|s| s.replace(',', ".").trim().parse().ok());
         let field = ui.add_enabled(!on, hz);
-        let label = ui.label(text(i18n::MIC_FORK_HZ, theme::BODY, theme::TEXT));
+        let label = ui.label(text(i18n::MIC_FORK_HZ, theme::BODY, theme::text()));
         field.labelled_by(label.id);
     });
     start(ui, state, on, i18n::MIC_FORK_START, Probe::Fork(state.mic.fork_hz), intents);
     if let (Some(report), false) = (&state.mic.fork, on) {
         faults(ui, &report.faults, true);
         for line in fork_lines(report) {
-            ui.label(text(line, theme::BODY, theme::TEXT));
+            ui.label(text(line, theme::BODY, theme::text()));
         }
     }
 }
@@ -123,8 +123,8 @@ fn start(
             if ui.button(i18n::MIC_STOP).clicked() {
                 intents.push(Intent::CheckMicrophone(None));
             }
-            let bar = ui.add(ProgressBar::new(part).desired_width(260.0).fill(theme::IN_FLIGHT));
-            ui.label(text(i18n::percent(part), theme::BODY, theme::TEXT));
+            let bar = ui.add(ProgressBar::new(part).desired_width(260.0).fill(theme::in_flight()));
+            ui.label(text(i18n::percent(part), theme::BODY, theme::text()));
             bar.widget_info(|| {
                 use eframe::egui::{Role, WidgetInfo};
                 WidgetInfo::labeled(Role::ProgressIndicator, true, name)
@@ -144,9 +144,9 @@ fn faults(ui: &mut Ui, faults: &[Fault], fork: bool) {
         ui.label(text(line, theme::BODY, color));
     };
     if faults.is_empty() {
-        say(ui, i18n::MIC_CLEAN.into(), theme::IN_TUNE);
+        say(ui, i18n::MIC_CLEAN.into(), theme::in_tune());
     }
     for fault in faults {
-        say(ui, i18n::mic_fault(*fault, fork), theme::HIGH);
+        say(ui, i18n::mic_fault(*fault, fork), theme::high());
     }
 }

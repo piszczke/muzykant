@@ -899,6 +899,9 @@ fn guided() -> State {
 #[test]
 fn the_bar_fits_every_window() {
     bar_is_clear(&mut window(state(49)));
+    let mut s = state(49);
+    s.source = Source::Microphone("Mikrofon (Realtek High Definition Audio, wejście 2)".into());
+    bar_is_clear(&mut window(s));
     bar_is_clear(&mut window(tuning(&[-16.4, -12.0])));
     let mut s = whole(&[-9.0, 0.0, 9.0]);
     paced(&mut s, 75.0);
@@ -919,4 +922,37 @@ fn paced(s: &mut State, each_s: f64) {
 fn the_time_left_is_round_and_never_zero() {
     let all = [1.0, 539.0, 660.1, 3600.0, 16_050.0].map(|s| i18n::time_left(s, false));
     assert_eq!(all, ["ok. 1 min", "ok. 9 min", "ok. 15 min", "ok. 1 h", "ok. 4 h 30 min"]);
+}
+
+#[test]
+fn the_light_theme_is_remembered() {
+    let mut s = state(49);
+    s.set_sounding(1);
+    let mut h = window(s);
+    h.key_press(Key::M);
+    h.run();
+    assert!(h.state().state.settings.light);
+    assert_eq!(h.state().intents, [Intent::SaveSettings]);
+    // The old picture is gone, because it had the old colours.
+    strike(&mut h.state_mut().state, &[-12.0]);
+    h.run();
+    h.snapshot("light");
+}
+
+fn in_daylight(mut s: State, name: &str) {
+    s.settings.light = true;
+    window(s).snapshot(name);
+}
+
+#[test]
+fn a_stop_stands_out_in_the_light_theme() {
+    in_daylight(tuning(&[-12.0, -12.0, -12.0]), "light_stop");
+}
+
+#[test]
+fn forms_follow_the_light_theme() {
+    let mut s = state(49);
+    s.summary = Some(diagnosis());
+    s.screen = Screen::Summary;
+    in_daylight(s, "light_summary");
 }
