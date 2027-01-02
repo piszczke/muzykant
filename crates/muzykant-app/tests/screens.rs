@@ -790,3 +790,23 @@ fn a_test_of_the_microphone_can_be_started_followed_and_given_up() {
     s.apply_event(Event::Checked(Report::Fork(report)));
     assert!(s.mic.fork.is_none());
 }
+
+#[test]
+fn a_wrong_reading_can_be_reported_once_there_is_one() {
+    let mut s = state(49);
+    s.set_sounding(1);
+    strike(&mut s, &[-12.0]);
+    let mut h = window(s);
+    h.key_press(Key::Z);
+    h.run();
+    assert!(h.query_by_label(i18n::REPORT).is_none() && h.state().intents.is_empty());
+    h.state_mut().state.can_report = true;
+    h.run();
+    h.snapshot("report");
+    h.get_by_label(i18n::REPORT).click();
+    h.run();
+    h.key_press(Key::Z);
+    h.run();
+    pad(&mut h, &[Button::X]);
+    assert_eq!(h.state().intents, [Intent::Report, Intent::Report, Intent::Report]);
+}

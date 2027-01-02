@@ -176,6 +176,8 @@ pub struct State {
     pub waterfall: Waterfall,
     pub zoom: Waterfall,
     pub strobe_phase: f32,
+    /// The last strike is at hand and can be reported as wrong.
+    pub can_report: bool,
     /// Problem with the input, already in words.
     pub notice: Option<String>,
     /// Why there are no signals.
@@ -214,6 +216,8 @@ pub enum Intent {
     Play(Cue),
     /// `None` gives the test up.
     CheckMicrophone(Option<Probe>),
+    /// The last reading looks wrong.
+    Report,
     /// Plays the last signal once more.
     RepeatSignal,
     /// Only with the virtual piano.
@@ -256,6 +260,7 @@ impl State {
             waterfall: Waterfall::new("waterfall", COLUMNS, 360),
             zoom: Waterfall::new("zoom", ZOOM_COLUMNS, 90),
             strobe_phase: 0.0,
+            can_report: false,
             notice: None,
             speaker_problem: None,
             mic: MicTest::default(),

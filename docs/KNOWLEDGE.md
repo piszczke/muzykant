@@ -250,6 +250,7 @@ Stan w kodzie (etap 4):
 - Tryb bez rąk: samo przejście dalej po utrzymaniu tolerancji, sygnał dźwiękowy, pedał do przewracania nut jako „dalej”. Zrobione, kliny nadal trzeba potwierdzić.
 - Źródło wejścia do wyboru: mikrofon, plik WAV, syntezator. Bez tego agent i CI nie sprawdzą niczego.
 - Ponowna analiza starych runów po zmianie algorytmu.
+- Zgłoszenie złego odczytu (`Z`): WAV i JSON w folderze `zgloszenia`. Takie nagranie staje się testem, zanim powstanie poprawka.
 
 **Gdy działa strojenie**
 

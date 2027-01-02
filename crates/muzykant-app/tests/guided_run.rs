@@ -12,12 +12,12 @@ use muzykant_app::{
     input::Source,
 };
 use muzykant_core::{
-    Chorus, DSP_VERSION, KeyIndex, Measurement, StringIndex, StringMap, TargetCurve, mic::Fitness,
-    shift_cents, tuning::StopReason,
+    Chorus, DSP_VERSION, KeyIndex, Measurement, Meter, MeterEvent, Request, StringIndex, StringMap,
+    TargetCurve, mic::Fitness, shift_cents, tuning::StopReason,
 };
 use muzykant_store::{Db, NewPiano, RunKind, Settings};
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -319,4 +319,39 @@ fn a_fork_is_heard_in_a_file() {
 #[test]
 fn the_virtual_microphone_hears_a_fork() {
     test_microphone(Source::Synth, i18n::MIC_FORK_START, Fitness::NeedsSpeaker);
+}
+
+/// Recordings that have their description next to them, so they are complete.
+fn reports(folder: &Path) -> Vec<PathBuf> {
+    let files = std::fs::read_dir(folder.join("zgloszenia")).into_iter().flatten();
+    let described = files.map(|f| f.unwrap().path()).filter(|p| p.extension().unwrap() == "json");
+    described.map(|p| p.with_extension("wav")).collect()
+}
+
+#[test]
+fn a_reported_reading_can_be_measured_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = open(dir.path());
+    // On a busy computer a strike may be cut off. It can be reported too, but has no pitch.
+    for n in 1..=8 {
+        press(&mut h, i18n::REPORT);
+        let start = Instant::now();
+        while reports(dir.path()).len() < n {
+            assert!(start.elapsed() < Duration::from_secs(20), "never saved");
+            std::thread::sleep(Duration::from_millis(15));
+            h.step();
+        }
+        for wav in reports(dir.path()) {
+            let sound = muzykant_store::wav::read(&wav).unwrap();
+            let request = Request::new(KeyIndex::A4, 440.0, 3);
+            let mut meter = Meter::new(f64::from(sound.sample_rate), request);
+            let mut found = Vec::new();
+            meter.push(&sound.samples, &mut found);
+            meter.flush(&mut found);
+            if found.iter().any(|e| matches!(e, MeterEvent::Settled(Ok(_)))) {
+                return;
+            }
+        }
+    }
+    panic!("no recording could be measured");
 }

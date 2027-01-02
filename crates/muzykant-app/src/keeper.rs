@@ -3,7 +3,7 @@
 use muzykant_core::{
     KeyIndex, Measurement, StringIndex, TargetCurve, diagnosis::Diagnosis, diagnosis::diagnose,
 };
-use muzykant_store::{Action, Db, NewPiano, Piano, RunKind, Settings, StoreError};
+use muzykant_store::{Action, Db, NewPiano, Piano, Report, RunKind, Settings, StoreError};
 use std::{
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, channel},
@@ -52,6 +52,11 @@ pub enum Command {
         action: Action,
     },
     SaveSettings(Settings),
+    /// Keeps a reading that looks wrong.
+    Report {
+        report: Box<Report>,
+        audio: Vec<f32>,
+    },
     EndTuning {
         run: i64,
     },
@@ -89,6 +94,8 @@ pub enum Reply {
     BadCurve,
     /// The run has no readings.
     NothingToShow,
+    /// Where the recording is.
+    Reported(PathBuf),
     Failed(String),
 }
 
@@ -257,6 +264,7 @@ fn obey(db: &mut Db, folder: &Path, command: Command) -> Result<Option<Reply>, S
             settings.save(folder)?;
             None
         }
+        Command::Report { report, audio } => Some(Reply::Reported(report.save(folder, &audio)?)),
         Command::EndTuning { run } => {
             db.finish_run(run)?;
             None

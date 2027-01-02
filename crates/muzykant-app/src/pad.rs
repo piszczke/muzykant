@@ -151,6 +151,7 @@ fn on_meter(button: Button, state: &mut State, intents: &mut Vec<Intent>) {
         Button::Up => intents.extend(by(12)),
         Button::B => close_topmost(state),
         Button::X if guided => intents.push(Intent::TakeBack),
+        Button::X if state.can_report => intents.push(Intent::Report),
         Button::Y if guided => intents.push(Intent::Skip),
         Button::Y => state.sheet = !state.sheet,
         Button::Menu if guided => intents.push(Intent::Finish),
