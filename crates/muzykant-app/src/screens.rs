@@ -22,8 +22,8 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         ui.set_max_width(theme::COLUMN);
         ui.add_space(theme::GAP);
-        ui.label(text(i18n::PROFILE_TITLE, theme::VALUE, theme::TEXT));
-        ui.label(text(i18n::PROFILE_HELP, theme::BODY, theme::MUTED));
+        ui.label(text(i18n::PROFILE_TITLE, theme::VALUE, theme::text()));
+        ui.label(text(i18n::PROFILE_HELP, theme::BODY, theme::muted()));
         ui.add_space(theme::GAP);
         ui.horizontal_wrapped(|ui| {
             for p in &state.pianos {
@@ -43,7 +43,7 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
             (i18n::PIANO_MODEL, &mut form.model),
             (i18n::PIANO_NOTES, &mut form.notes),
         ] {
-            let label = ui.label(text(label, theme::BODY, theme::MUTED));
+            let label = ui.label(text(label, theme::BODY, theme::muted()));
             ui.add(TextEdit::singleline(value).desired_width(f32::INFINITY)).labelled_by(label.id);
         }
         ui.add_space(theme::GAP);
@@ -56,11 +56,11 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
         ui.add_space(theme::GAP);
         ui.horizontal(|ui| {
             let picker = keyboard_picker(ui, "profile keyboard", 190.0, &mut form.keys);
-            let label = ui.label(text(i18n::KEYBOARD, theme::BODY, theme::TEXT));
+            let label = ui.label(text(i18n::KEYBOARD, theme::BODY, theme::text()));
             picker.labelled_by(label.id);
         });
         ui.add_space(theme::GAP);
-        ui.label(text(i18n::MAP_HELP, theme::BODY, theme::MUTED));
+        ui.label(text(i18n::MAP_HELP, theme::BODY, theme::muted()));
         for (label, value) in [
             (i18n::MAP_TWO, &mut form.two),
             (i18n::MAP_THREE, &mut form.three),
@@ -71,7 +71,7 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
         }
         ui.add_space(theme::GAP);
         if let Some(notice) = &state.notice {
-            ui.label(text(notice, theme::BODY, theme::HIGH));
+            ui.label(text(notice, theme::BODY, theme::high()));
         }
         ui.horizontal(|ui| {
             if ui.add_enabled(state.form.is_complete(), egui::Button::new(i18n::BEGIN)).clicked() {
@@ -90,7 +90,7 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
 fn number(ui: &mut Ui, label: &str, value: DragValue<'_>) {
     ui.horizontal(|ui| {
         let value = ui.add(value);
-        let label = ui.label(text(label, theme::BODY, theme::TEXT));
+        let label = ui.label(text(label, theme::BODY, theme::text()));
         value.labelled_by(label.id);
     });
 }
@@ -114,7 +114,7 @@ pub fn guide_bar(
         }
     }
     if let Some((key, cents)) = state.last_saved.filter(|_| wide) {
-        ui.label(text(i18n::saved(key, cents), theme::BODY, theme::MUTED));
+        ui.label(text(i18n::saved(key, cents), theme::BODY, theme::muted()));
     }
 }
 
@@ -138,20 +138,24 @@ pub fn summary(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
     let right =
         Rect::from_min_max(pos2(middle + theme::GAP / 2.0, top), pos2(area.right(), bottom));
     card(ui, left, |ui| {
-        let color = if d.advice == Advice::FineTuning { theme::IN_TUNE } else { theme::HIGH };
+        let color = if d.advice == Advice::FineTuning { theme::in_tune() } else { theme::high() };
         ui.label(text(i18n::advice(d.advice), theme::VALUE, color));
         let reason = i18n::advice_reason(d.advice, d.median_offset_cents);
-        ui.label(text(reason, theme::BODY, theme::TEXT));
+        ui.label(text(reason, theme::BODY, theme::text()));
         ui.add_space(theme::GAP);
         let score = format!("{}%", i18n::number(d.share(Verdict::InTolerance), 0));
-        ui.label(text(score, theme::VERB, theme::TEXT));
-        ui.label(text(i18n::IN_TOLERANCE, theme::BODY, theme::MUTED));
+        ui.label(text(score, theme::VERB, theme::text()));
+        ui.label(text(i18n::IN_TOLERANCE, theme::BODY, theme::muted()));
         let unclear = d.share(Verdict::Unclear);
         let shares = i18n::shares(d.share(Verdict::OutOfTolerance), unclear);
-        ui.label(text(shares, theme::BODY, theme::TEXT));
-        ui.label(text(i18n::measured_keys(d.keys.len(), range.count()), theme::BODY, theme::TEXT));
+        ui.label(text(shares, theme::BODY, theme::text()));
+        ui.label(text(
+            i18n::measured_keys(d.keys.len(), range.count()),
+            theme::BODY,
+            theme::text(),
+        ));
         if unclear > 0.0 {
-            ui.label(text(i18n::UNCLEAR_HELP, theme::BODY, theme::MUTED));
+            ui.label(text(i18n::UNCLEAR_HELP, theme::BODY, theme::muted()));
         }
         if d.advice == Advice::FineTuning {
             ui.add_space(theme::GAP);
@@ -161,16 +165,16 @@ pub fn summary(ui: &mut Ui, state: &State, intents: &mut Vec<Intent>) {
         }
     });
     card(ui, right, |ui| {
-        ui.label(text(i18n::SUSPECTS, theme::VALUE, theme::TEXT));
+        ui.label(text(i18n::SUSPECTS, theme::VALUE, theme::text()));
         if d.suspects.is_empty() {
-            ui.label(text(i18n::NO_SUSPECTS, theme::BODY, theme::MUTED));
+            ui.label(text(i18n::NO_SUSPECTS, theme::BODY, theme::muted()));
         }
         let list = ui.available_rect_before_wrap();
         child(ui, list, |ui| {
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 for (key, why) in &d.suspects {
                     let line = format!("{}: {}", i18n::key_name(*key), i18n::suspicion(*why));
-                    ui.label(text(line, theme::BODY, theme::TEXT));
+                    ui.label(text(line, theme::BODY, theme::text()));
                 }
             });
         });
@@ -194,14 +198,14 @@ pub fn checklist(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
 }
 
 fn signals(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
-    ui.label(text(i18n::SIGNALS_TITLE, theme::VALUE, theme::TEXT));
-    let on = text(i18n::SIGNALS_ON, theme::BODY, theme::TEXT);
+    ui.label(text(i18n::SIGNALS_TITLE, theme::VALUE, theme::text()));
+    let on = text(i18n::SIGNALS_ON, theme::BODY, theme::text());
     if ui.checkbox(&mut state.settings.sounds, on).changed() {
         intents.push(Intent::SaveSettings);
     }
-    ui.label(text(i18n::SIGNALS_HELP, theme::BODY, theme::MUTED));
+    ui.label(text(i18n::SIGNALS_HELP, theme::BODY, theme::muted()));
     if let Some(problem) = &state.speaker_problem {
-        ui.label(text(problem, theme::BODY, theme::HIGH));
+        ui.label(text(problem, theme::BODY, theme::high()));
     }
     egui::Grid::new("signals").num_columns(2).show(ui, |ui| {
         for cue in Cue::ALL {
@@ -209,16 +213,16 @@ fn signals(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
             if ui.button(sound).clicked() {
                 intents.push(Intent::Play(cue));
             }
-            ui.label(text(meaning, theme::BODY, theme::TEXT));
+            ui.label(text(meaning, theme::BODY, theme::text()));
             ui.end_row();
         }
     });
-    ui.label(text(i18n::PEDAL_HELP, theme::BODY, theme::MUTED));
-    ui.label(text(i18n::PAD_HELP, theme::BODY, theme::MUTED));
+    ui.label(text(i18n::PEDAL_HELP, theme::BODY, theme::muted()));
+    ui.label(text(i18n::PAD_HELP, theme::BODY, theme::muted()));
     let (pad, color) = if state.pad_connected {
-        (i18n::PAD_CONNECTED, theme::IN_TUNE)
+        (i18n::PAD_CONNECTED, theme::in_tune())
     } else {
-        (i18n::PAD_MISSING, theme::MUTED)
+        (i18n::PAD_MISSING, theme::muted())
     };
     ui.label(text(pad, theme::BODY, color));
 }
@@ -229,7 +233,7 @@ fn job(ui: &mut Ui, state: &mut State) -> usize {
     let states = state.summary.as_ref().map_or(&[][..], |d| &d.keys);
     let keys = state.job.keys(&map, states);
     let strings = keys.iter().map(|k| usize::from(map.strings(*k))).sum();
-    ui.label(text(i18n::JOB_TITLE, theme::VALUE, theme::TEXT));
+    ui.label(text(i18n::JOB_TITLE, theme::VALUE, theme::text()));
     let (_, keyboard) = ui.allocate_space(vec2(ui.available_width(), widgets::KEYBOARD_HEIGHT));
     let mut offsets = [None; KeyIndex::COUNT];
     for k in states.iter().filter(|s| keys.contains(&s.key)) {
@@ -254,7 +258,7 @@ fn job(ui: &mut Ui, state: &mut State) -> usize {
         match scope {
             Scope::Worst(n) => {
                 let value = ui.add(DragValue::new(n).range(1..=KeyIndex::COUNT).speed(0.1));
-                let label = ui.label(text(i18n::JOB_WORST_COUNT, theme::BODY, theme::TEXT));
+                let label = ui.label(text(i18n::JOB_WORST_COUNT, theme::BODY, theme::text()));
                 value.labelled_by(label.id);
             }
             Scope::Between(a, b) => {
@@ -262,7 +266,7 @@ fn job(ui: &mut Ui, state: &mut State) -> usize {
                     let mut n = key.get();
                     let range = from.get()..=to.get();
                     let value = ui.add(DragValue::new(&mut n).range(range).speed(0.1));
-                    let label = ui.label(text(i18n::from_key(what, n), theme::BODY, theme::TEXT));
+                    let label = ui.label(text(i18n::from_key(what, n), theme::BODY, theme::text()));
                     value.labelled_by(label.id);
                     *key = named(n);
                 }
@@ -271,19 +275,19 @@ fn job(ui: &mut Ui, state: &mut State) -> usize {
         }
     });
     let size = if strings == 0 { i18n::JOB_EMPTY.into() } else { i18n::job(keys.len(), strings) };
-    ui.label(text(size, theme::BODY, theme::TEXT));
+    ui.label(text(size, theme::BODY, theme::text()));
     let fits = !matches!(scope, Scope::Worst(_));
-    ui.add_enabled(fits, egui::Checkbox::new(strip, text(i18n::STRIP, theme::BODY, theme::TEXT)));
-    ui.label(text(i18n::STRIP_HELP, theme::BODY, theme::MUTED));
+    ui.add_enabled(fits, egui::Checkbox::new(strip, text(i18n::STRIP, theme::BODY, theme::text())));
+    ui.label(text(i18n::STRIP_HELP, theme::BODY, theme::muted()));
     strings
 }
 
 fn checks(ui: &mut Ui, state: &mut State, any: bool, intents: &mut Vec<Intent>) {
-    ui.label(text(i18n::CHECKLIST_TITLE, theme::VALUE, theme::TEXT));
-    ui.label(text(i18n::CHECKLIST_HELP, theme::BODY, theme::MUTED));
+    ui.label(text(i18n::CHECKLIST_TITLE, theme::VALUE, theme::text()));
+    ui.label(text(i18n::CHECKLIST_HELP, theme::BODY, theme::muted()));
     ui.add_space(theme::GAP);
     for (label, checked) in i18n::CHECKLIST.iter().zip(&mut state.checks) {
-        ui.checkbox(checked, text(*label, theme::BODY, theme::TEXT));
+        ui.checkbox(checked, text(*label, theme::BODY, theme::text()));
     }
     ui.add_space(theme::GAP);
     let ready = any && state.checks.iter().all(|c| *c);
@@ -294,20 +298,18 @@ fn checks(ui: &mut Ui, state: &mut State, any: bool, intents: &mut Vec<Intent>) 
 
 /// How much has been done, and below it how long the rest may take.
 fn done(ui: &mut Ui, state: &State, progress: String, left: usize, wide: bool) {
-    let time = state.pace.left_s(left);
-    ui.allocate_ui_with_layout(
-        vec2(0.0, 40.0),
-        egui::Layout::top_down(egui::Align::Min).with_main_align(egui::Align::Center),
-        |ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            let line = |s| egui::Label::new(s).extend();
-            ui.add(line(text(progress, theme::BODY, theme::TEXT)));
-            if let Some(s) = time {
-                let time = i18n::time_left(s, wide);
-                ui.add(line(text(time, theme::SMALL, theme::MUTED)));
-            }
-        },
-    );
+    let progress = egui::Label::new(text(progress, theme::BODY, theme::text())).extend();
+    let Some(time) = state.pace.left_s(left) else {
+        ui.add(progress);
+        return;
+    };
+    let layout = egui::Layout::top_down(egui::Align::Min);
+    ui.allocate_ui_with_layout(vec2(0.0, 36.0), layout, |ui| {
+        ui.spacing_mut().item_spacing.y = 1.0;
+        ui.add(progress);
+        let time = i18n::time_left(time, wide);
+        ui.add(egui::Label::new(text(time, theme::SMALL, theme::muted())).extend());
+    });
 }
 
 pub fn tuning_bar(ui: &mut Ui, state: &State, work: &Work, wide: bool, intents: &mut Vec<Intent>) {
@@ -328,7 +330,7 @@ pub fn test_buttons(ui: &mut Ui, work: &Work, intents: &mut Vec<Intent>) {
         (i18n::TEST_TURN, turn, Intent::TestTurn),
         (i18n::TEST_STRIKE, work.order().is_some(), Intent::TestStrike),
     ] {
-        if offered && ui.small_button(text(name, theme::SMALL, theme::TEXT)).clicked() {
+        if offered && ui.small_button(text(name, theme::SMALL, theme::text())).clicked() {
             intents.push(intent);
         }
     }
@@ -354,11 +356,11 @@ impl Card {
 
     fn show(self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         if !self.title.is_empty() {
-            ui.label(text(self.title, theme::VALUE, theme::TEXT));
+            ui.label(text(self.title, theme::VALUE, theme::text()));
         }
         ui.label(text(self.verb, self.verb_size, self.color));
         if let Some(detail) = self.detail {
-            ui.label(text(detail, theme::VALUE, theme::TEXT));
+            ui.label(text(detail, theme::VALUE, theme::text()));
         }
         for (line, color) in self.lines {
             ui.label(text(line, theme::BODY, color));
@@ -375,19 +377,19 @@ impl Card {
     fn show_far(self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         let scale = (ui.available_height() / theme::FAR_HEIGHT).min(1.0);
         let small = (theme::TITLE * scale).max(theme::BODY);
-        ui.label(text(self.title, theme::VERB * scale, theme::TEXT));
+        ui.label(text(self.title, theme::VERB * scale, theme::text()));
         let font = theme::font(theme::FAR_ORDER);
         let drawn = ui.painter().layout_no_wrap(self.verb.clone(), font, self.color);
         let fits = (ui.available_width() / drawn.size().x).min(scale);
         ui.label(text(self.verb, theme::FAR_ORDER * fits, self.color));
         if let Some(detail) = self.detail {
-            ui.label(text(detail, theme::ORDER * scale, theme::TEXT));
+            ui.label(text(detail, theme::ORDER * scale, theme::text()));
         }
         for (line, color) in self.lines {
             ui.label(text(line, small, color));
         }
         if let Some((name, intent)) = self.button
-            && ui.button(text(name, small, theme::TEXT)).clicked()
+            && ui.button(text(name, small, theme::text())).clicked()
         {
             intents.push(intent);
         }
@@ -398,24 +400,24 @@ impl Card {
 fn whole(state: &State, work: &Work) -> Option<Card> {
     let title = i18n::whole_title(work.key()?);
     let mut card = if let Some(check) = work.failed() {
-        let mut card = Card::new(title, i18n::KEY_MOVED, theme::HIGH);
+        let mut card = Card::new(title, i18n::KEY_MOVED, theme::high());
         card.verb_size = theme::VERB;
         card.detail = Some(i18n::check(check));
-        card.lines.push((i18n::KEY_MOVED_HELP.into(), theme::MUTED));
+        card.lines.push((i18n::KEY_MOVED_HELP.into(), theme::muted()));
         card.button = Some((i18n::REDO_KEY, Intent::RedoKey));
         card
     } else if work.order().is_none() {
-        let mut card = Card::new(title, i18n::MUTES_OUT, theme::TEXT);
-        card.lines.push((i18n::WHOLE_HELP.into(), theme::MUTED));
+        let mut card = Card::new(title, i18n::MUTES_OUT, theme::text());
+        card.lines.push((i18n::WHOLE_HELP.into(), theme::muted()));
         card.button = Some((i18n::MUTES_ARE_OUT, Intent::Confirm));
         card
     } else {
-        let mut card = Card::new(title, i18n::STRIKE_ONLY, theme::TEXT);
-        card.lines.push((i18n::WHOLE_HELP.into(), theme::MUTED));
+        let mut card = Card::new(title, i18n::STRIKE_ONLY, theme::text());
+        card.lines.push((i18n::WHOLE_HELP.into(), theme::muted()));
         card
     };
     if let Some(r) = state.rejection.filter(|_| work.order().is_some()) {
-        card.lines.push((i18n::rejection(r).into(), theme::HIGH));
+        card.lines.push((i18n::rejection(r).into(), theme::high()));
     }
     Some(card)
 }
@@ -427,9 +429,9 @@ fn card_of(state: &State) -> Option<Card> {
         return whole(state, work);
     }
     let Some(task) = work.task() else {
-        let mut card = Card::new(String::new(), i18n::TUNING_DONE, theme::IN_TUNE);
+        let mut card = Card::new(String::new(), i18n::TUNING_DONE, theme::in_tune());
         card.verb_size = theme::VERB;
-        card.lines.push((i18n::TUNING_DONE_HELP.into(), theme::TEXT));
+        card.lines.push((i18n::TUNING_DONE_HELP.into(), theme::text()));
         return Some(card);
     };
     let title = i18n::card_title(task.key, task.string, task.of);
@@ -437,42 +439,42 @@ fn card_of(state: &State) -> Option<Card> {
         None => {
             let alone = task.of == 1 || work.is_on_strip();
             let verb = if alone { i18n::PUT_LEVER } else { i18n::SET_MUTES };
-            let mut card = Card::new(title, verb, theme::TEXT);
+            let mut card = Card::new(title, verb, theme::text());
             card.button = Some((i18n::MUTES_READY, Intent::Confirm));
             card
         }
-        Some(Order::Strike | Order::Done) => Card::new(title, i18n::STRIKE_ONLY, theme::TEXT),
+        Some(Order::Strike | Order::Done) => Card::new(title, i18n::STRIKE_ONLY, theme::text()),
         Some(Order::Hold { strikes_left }) => {
-            let mut card = Card::new(title, i18n::STRIKE_FIRMLY, theme::IN_TUNE);
+            let mut card = Card::new(title, i18n::STRIKE_FIRMLY, theme::in_tune());
             card.detail = Some(i18n::hold(strikes_left));
-            card.lines.push((i18n::HOLD_HELP.into(), theme::TEXT));
+            card.lines.push((i18n::HOLD_HELP.into(), theme::text()));
             card
         }
         Some(Order::Turn { op, step_cents, left_cents }) => {
             let (verb, color) = match op {
-                Op::Tighten => (i18n::TIGHTEN, theme::LOW),
-                Op::Loosen => (i18n::LOOSEN, theme::HIGH),
+                Op::Tighten => (i18n::TIGHTEN, theme::low()),
+                Op::Loosen => (i18n::LOOSEN, theme::high()),
             };
             let mut card = Card::new(title, verb, color);
             card.detail = Some(i18n::step(step_cents, left_cents));
-            card.lines.push((i18n::THEN_STRIKE.into(), theme::TEXT));
+            card.lines.push((i18n::THEN_STRIKE.into(), theme::text()));
             card
         }
         Some(Order::Stop(reason)) => {
-            let mut card = Card::new(title, i18n::STOP, theme::STOP);
+            let mut card = Card::new(title, i18n::STOP, theme::stop());
             card.detail = Some(i18n::stop_reason(reason).into());
             card.button = Some((i18n::PIN_CHECKED, Intent::Confirm));
             return Some(card);
         }
     };
     if let Some(cents) = work.slipped_cents().filter(|_| work.order().is_some()) {
-        card.lines.push((i18n::slipped(cents), theme::HIGH));
+        card.lines.push((i18n::slipped(cents), theme::high()));
     }
     if let Some(check) = work.passed() {
-        card.lines.push((i18n::key_passed(check), theme::IN_TUNE));
+        card.lines.push((i18n::key_passed(check), theme::in_tune()));
     }
     if let Some(r) = state.rejection.filter(|_| work.order().is_some()) {
-        card.lines.push((i18n::rejection(r).into(), theme::HIGH));
+        card.lines.push((i18n::rejection(r).into(), theme::high()));
     }
     let mutes = if work.is_on_strip() {
         i18n::ON_STRIP.into()
@@ -481,7 +483,7 @@ fn card_of(state: &State) -> Option<Card> {
         if work.strip_comes_out() { format!("{} {mutes}", i18n::STRIP_OUT) } else { mutes }
     };
     let goal = if work.is_unison() { i18n::TO_UNISON } else { i18n::TO_CURVE };
-    card.lines.push((format!("{mutes} {goal}"), theme::MUTED));
+    card.lines.push((format!("{mutes} {goal}"), theme::muted()));
     Some(card)
 }
 

@@ -60,14 +60,14 @@ pub fn sheet(ui: &mut Ui, area: Rect, state: &mut State) {
     let mut close = false;
     card(ui, rect, |ui| {
         ui.horizontal(|ui| {
-            ui.label(text(i18n::sheet_title(key), theme::VALUE, theme::TEXT));
+            ui.label(text(i18n::sheet_title(key), theme::VALUE, theme::text()));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 close = ui.button(i18n::CLOSE).clicked();
             });
         });
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let line = |ui: &mut Ui, s: String| {
-                ui.label(text(s, theme::BODY, theme::TEXT));
+                ui.label(text(s, theme::BODY, theme::text()));
             };
             line(ui, i18n::sheet_names(key));
             let (_, picture) = ui.allocate_space(vec2(ui.available_width(), 150.0));
@@ -85,15 +85,15 @@ pub fn sheet(ui: &mut Ui, area: Rect, state: &mut State) {
                 line(ui, i18n::sheet_last(cents));
             }
             ui.add_space(theme::GAP * 0.5);
-            ui.label(text(i18n::sheet_advice(key), theme::BODY, theme::SPECTRUM_LINE));
+            ui.label(text(i18n::sheet_advice(key), theme::BODY, theme::spectrum_line()));
             ui.add_space(theme::GAP * 0.5);
-            ui.label(text(i18n::SHEET_PARTIALS, theme::BODY, theme::MUTED));
+            ui.label(text(i18n::SHEET_PARTIALS, theme::BODY, theme::muted()));
             for n in 1..=5 {
                 let hz = curve.partial_hz(key, n);
                 line(ui, i18n::sheet_partial(n, hz, cents_between(hz, target * f64::from(n))));
             }
             ui.add_space(theme::GAP * 0.5);
-            ui.label(text(i18n::SHORTCUTS_TITLE, theme::BODY, theme::MUTED));
+            ui.label(text(i18n::SHORTCUTS_TITLE, theme::BODY, theme::muted()));
             for (keys, what) in i18n::SHORTCUTS {
                 line(ui, format!("{keys}: {what}"));
             }
@@ -125,10 +125,10 @@ pub fn tutorial(
         Rect::from_min_max(pos2(full.left(), hole.top()), hole.left_bottom()),
         Rect::from_min_max(hole.right_top(), pos2(full.right(), hole.bottom())),
     ] {
-        p.rect_filled(r, 0.0, theme::SHADE);
+        p.rect_filled(r, 0.0, theme::shade());
     }
     if shown.is_some() {
-        p.rect_stroke(hole, 6.0, Stroke::new(2.0, theme::IN_FLIGHT), StrokeKind::Outside);
+        p.rect_stroke(hole, 6.0, Stroke::new(2.0, theme::in_flight()), StrokeKind::Outside);
     }
 
     let size = STEP_SIZE.min(full.size() - vec2(20.0, 20.0));
@@ -147,8 +147,8 @@ pub fn tutorial(
     });
     let mut close = false;
     card(ui, Rect::from_min_size(pos2(left, top), size), |ui| {
-        ui.label(text(title, theme::VALUE, theme::TEXT));
-        ui.label(text(body, theme::BODY, theme::TEXT));
+        ui.label(text(title, theme::VALUE, theme::text()));
+        ui.label(text(body, theme::BODY, theme::text()));
         if step == 0 && state.source != Source::Synth && ui.button(i18n::USE_TEST_PIANO).clicked() {
             intents.push(Intent::SelectSource(Source::Synth));
         }
@@ -163,7 +163,7 @@ pub fn tutorial(
                 }
                 close = step < last && ui.button(i18n::CLOSE).clicked();
                 let progress = i18n::step_of(step + 1, last + 1);
-                ui.label(text(progress, theme::SMALL, theme::MUTED));
+                ui.label(text(progress, theme::SMALL, theme::muted()));
             });
         });
     });

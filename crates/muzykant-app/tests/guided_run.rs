@@ -252,9 +252,7 @@ fn hidden_staff_stays_hidden_after_closing() {
     let staff = |h: &Harness<'static, App>| h.query_by_label_contains(i18n::HEARD).is_some();
     let dir = tempfile::tempdir().unwrap();
     let mut h = open(dir.path());
-    // The settings are read before the list of pianos, on another thread.
-    press(&mut h, i18n::DIAGNOSIS);
-    press(&mut h, i18n::BACK);
+    h.step();
     assert!(staff(&h));
     h.key_press(Key::P);
     h.run_steps(3);
@@ -267,12 +265,8 @@ fn hidden_staff_stays_hidden_after_closing() {
     }
 
     let mut h = open(dir.path());
-    let start = Instant::now();
-    while staff(&h) {
-        assert!(start.elapsed() < Duration::from_secs(20), "the staff came back");
-        std::thread::sleep(Duration::from_millis(15));
-        h.step();
-    }
+    h.step();
+    assert!(!staff(&h), "the staff came back");
 }
 
 /// Through the real chain: virtual microphone, ring, engine, verdict. It takes as long as

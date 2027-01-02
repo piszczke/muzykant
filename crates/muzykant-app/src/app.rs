@@ -19,7 +19,7 @@ use muzykant_core::{
     mic,
     tuning::{Op, Order},
 };
-use muzykant_store::{Piano, Report};
+use muzykant_store::{Piano, Report, Settings};
 use std::{
     path::PathBuf,
     sync::{atomic::Ordering, mpsc::Receiver},
@@ -54,6 +54,8 @@ pub struct App {
 impl App {
     pub fn new(ctx: &egui::Context, options: Options) -> Self {
         theme::apply(ctx);
+        // Before the window opens, so that a late answer cannot undo what the user has chosen.
+        let settings = Settings::load(&options.folder);
         let (repaint, pressed) = (ctx.clone(), ctx.clone());
         let mut app = Self {
             keeper: Keeper::start(options.folder, move || repaint.request_repaint()),
@@ -67,6 +69,8 @@ impl App {
             started: Instant::now(),
             frames: options.show_frame_time.then(FrameTimes::default),
         };
+        app.state.settings = settings;
+        app.state.set_keyboard(settings.keyboard);
         app.state.microphones = input::microphones();
         app.start(ctx, options.source);
         app
@@ -513,14 +517,6 @@ impl App {
 
     fn on_reply(&mut self, ctx: &egui::Context, reply: Reply) {
         match reply {
-            Reply::Settings(s) => {
-                self.state.settings = s;
-                // A piano chosen in the meantime knows its own keyboard.
-                if self.state.session.is_none() && self.state.work.is_none() {
-                    self.state.set_keyboard(s.keyboard);
-                    self.retarget();
-                }
-            }
             Reply::Pianos(p) => self.state.pianos = p,
             Reply::Begun { piano, run, readings, skipped } => {
                 self.begin(ctx, *piano, run, &readings, &skipped);

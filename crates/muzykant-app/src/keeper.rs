@@ -64,7 +64,6 @@ pub enum Command {
 
 #[derive(Debug)]
 pub enum Reply {
-    Settings(Settings),
     Pianos(Vec<Piano>),
     Begun {
         piano: Box<Piano>,
@@ -116,10 +115,7 @@ impl Keeper {
                 wake();
             };
             match Db::open(&folder) {
-                Ok(db) => {
-                    say(Reply::Settings(Settings::load(&folder)));
-                    work(db, &folder, &rx, &say);
-                }
+                Ok(db) => work(db, &folder, &rx, &say),
                 Err(e) => say(Reply::Failed(e.to_string())),
             }
         });
@@ -327,7 +323,7 @@ mod tests {
                 Reply::Begun { piano, run, readings, skipped } => {
                     return (piano, run, readings.len(), skipped.len());
                 }
-                Reply::Pianos(_) | Reply::Settings(_) => {}
+                Reply::Pianos(_) => {}
                 other => panic!("{other:?}"),
             }
         }
