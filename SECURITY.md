@@ -6,7 +6,7 @@ Zakładka **Security → Report a vulnerability** w tym repozytorium. Jeśli jej
 
 ## Co apka robi na komputerze
 
-- **Nie łączy się z siecią**: żadnych kont, telemetrii ani automatycznych aktualizacji.
+- **Łączy się z siecią tylko na życzenie**: przycisk „Sprawdź nową wersję” pyta GitHub o numer ostatniego wydania. Sprawdzanie przy starcie jest domyślnie wyłączone. Żadnych kont, telemetrii ani automatycznych aktualizacji ([ADR 0014](docs/adr/0014-sprawdzanie-wersji.md)).
 - **Nie potrzebuje praw administratora** i niczego nie instaluje.
 - **Mikrofon** jest otwarty od startu, gdy jest wybrany jako wejście. Miernik niczego nie zapisuje. Przy diagnozie i strojeniu każde zaliczone uderzenie trafia na dysk jako kilkusekundowe nagranie, więc może się w nim znaleźć też rozmowa w tle.
 - **Dane** leżą w `%LOCALAPPDATA%\muzykant` (Windows) albo `~/.local/share/muzykant` (Linux). Przycisk „Cofnij” wyklucza odczyt z wyników, ale nagranie zostaje. Wszystko usuniesz, kasując ten folder.

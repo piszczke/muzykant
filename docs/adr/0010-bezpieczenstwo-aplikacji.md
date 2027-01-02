@@ -3,7 +3,7 @@
 Status: przyjęta, 2026-12-30, po audycie kodu, zależności, CI i wydania 0.1.0.
 
 ## Kontekst
-Apka działa z prawami zwykłego użytkownika. Nie ma kodu sieciowego, nie uruchamia innych programów, a nasz kod nie używa `unsafe`. Obce dane wchodzą do niej czterema drogami: mikrofon, plik WAV, folder z bazą i to, co system wczyta razem z programem. Piąta droga to łańcuch dostaw: paczki, akcje GitHuba i plik wydania.
+Apka działa z prawami zwykłego użytkownika. Nie ma kodu sieciowego (od [ADR 0014](0014-sprawdzanie-wersji.md) pyta o nową wersję, gdy użytkownik tego chce), nie uruchamia innych programów, a nasz kod nie używa `unsafe`. Obce dane wchodzą do niej czterema drogami: mikrofon, plik WAV, folder z bazą i to, co system wczyta razem z programem. Piąta droga to łańcuch dostaw: paczki, akcje GitHuba i plik wydania.
 
 Audyt pokazał, że apka ufała bazie i nagłówkom WAV. Każdą z tych luk potwierdza test w `crates/muzykant-store/tests/hostile.rs`. Wszystkie wymagały otwarcia cudzego pliku.
 

@@ -10,6 +10,7 @@ use crate::{
     session::Session,
     signal::Cue,
     staff::Flight,
+    update::Update,
     widgets::{Needle, Offsets, Waterfall},
     work::Work,
 };
@@ -198,6 +199,9 @@ pub struct State {
     /// Why there are no signals.
     pub speaker_problem: Option<String>,
     pub mic: MicTest,
+    /// Number of the running program.
+    pub version: String,
+    pub update: Update,
     /// Name of the microphone that is being heard, also when it is the default one.
     pub microphone: Option<String>,
     /// Presses of the pad that have not been carried out yet.
@@ -233,6 +237,8 @@ pub enum Intent {
     Play(Cue),
     /// `None` gives the test up.
     CheckMicrophone(Option<Probe>),
+    /// Ask whether there is a newer version.
+    LookForUpdate,
     /// The last reading looks wrong.
     Report,
     /// Plays the last signal once more.
@@ -284,6 +290,8 @@ impl State {
             notice: None,
             speaker_problem: None,
             mic: MicTest::default(),
+            version: String::new(),
+            update: Update::default(),
             microphone: None,
             pad: Vec::new(),
             pad_connected: false,

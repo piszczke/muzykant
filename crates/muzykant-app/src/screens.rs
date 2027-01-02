@@ -7,6 +7,7 @@ use crate::{
     signal::Cue,
     state::{Form, Intent, Screen, State},
     theme,
+    update::Update,
     view::{card, child, keyboard_picker, text},
     widgets::{self, Offsets},
     work::Work,
@@ -86,7 +87,32 @@ pub fn profile(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
                 intents.push(Intent::Show(Screen::Microphone));
             }
         });
+        ui.add_space(theme::GAP * 1.5);
+        version(ui, state, intents);
     });
+}
+
+/// The app uses the network only here, and only when asked (ADR 0014).
+fn version(ui: &mut Ui, state: &mut State, intents: &mut Vec<Intent>) {
+    ui.horizontal(|ui| {
+        ui.label(text(i18n::version(&state.version), theme::BODY, theme::muted()));
+        let free = state.update != Update::Looking;
+        if ui.add_enabled(free, egui::Button::new(i18n::UPDATE_LOOK)).clicked() {
+            intents.push(Intent::LookForUpdate);
+        }
+        let always = text(i18n::UPDATE_ALWAYS, theme::BODY, theme::text());
+        if ui.checkbox(&mut state.settings.check_updates, always).changed() {
+            intents.push(Intent::SaveSettings);
+        }
+    });
+    let (line, color) = match &state.update {
+        Update::Unknown => (i18n::UPDATE_HELP.into(), theme::muted()),
+        Update::Looking => (i18n::UPDATE_LOOKING.into(), theme::muted()),
+        Update::Latest => (i18n::UPDATE_LATEST.into(), theme::in_tune()),
+        Update::Newer(v) => (i18n::update_newer(&v.to_string()), theme::text()),
+        Update::Failed(why) => (i18n::update_failed(why), theme::high()),
+    };
+    ui.label(text(line, theme::BODY, color));
 }
 
 /// Advice only: the limits of the test have not met enough microphones to forbid anything.
